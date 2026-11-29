@@ -1,0 +1,119 @@
+@startuml
+' 公共样式已内嵌，单文件可独立渲染。
+skinparam backgroundColor white
+skinparam defaultFontName "Noto Sans CJK SC"
+skinparam defaultFontSize 15
+skinparam titleFontSize 21
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam ArrowColor #43556A
+skinparam LineColor #43556A
+skinparam classAttributeFontSize 13
+skinparam classBackgroundColor #F7F9FC
+skinparam classBorderColor #65778B
+skinparam packageBackgroundColor #F4F7FB
+skinparam packageBorderColor #94A1B0
+skinparam componentBackgroundColor #F4F7FB
+skinparam componentBorderColor #65778B
+skinparam noteBackgroundColor #FFF9E9
+skinparam noteBorderColor #B8A273
+skinparam noteFontSize 13
+skinparam sequenceMessageAlign center
+skinparam sequenceArrowThickness 1
+skinparam dpi 150
+hide empty members
+
+' requirements: REQ-001 REQ-002 REQ-012 REQ-013 REQ-015 REQ-016 REQ-019 REQ-020
+title 类图（二）｜身份、联系方式与异常处置（实验三实现版）
+left to right direction
+class "账户\nAccount (accounts)" as Account {
+  +id / username / label: string
+  +role: customer / staff / admin
+  +hotelId: string?
+  {field} +password: string (PBKDF2-SHA256)
+  +enabled: bool
+}
+class "会话\nSession (sessions)" as Session {
+  {field} +digest: bytea (SHA-256)
+  +accountId: string
+  {field} +expiresAt: timestamptz (12小时)
+}
+class "身份与命令授权\nauth.go / commands.go" as Policy <<service>> {
+  +actor(tx, token, now)
+  +authorizedCommand(actor, cmd)
+  +commandHotel(tx, actor, cmd)
+  +contactAllowed(order, now)
+}
+class "订单（引用）\nOrder (orders)" as Booking {
+  +id / customerId / hotelId: string
+  +status: OrderStatus
+  +terminalAt: timestamptz?
+}
+class "订单联系方式\nContact (contacts)" as Contact {
+  +orderId: string
+  +name / phone: string
+  {field} +tail: string (尾号4位)
+}
+class "异常事件\nIncident (incidents)" as Incident {
+  +id / hotelId / roomId?: string
+  +starts / ends: date
+  +title / reason: string
+  +createdAt: timestamptz
+  +closed: bool
+}
+class "受影响订单处置项\nIncidentOrder (incident_orders)" as Item {
+  +incidentId / orderId: string
+  +progress: 未处理 / 联系中 / 已处理
+  +notes: string
+  +contactAt: timestamptz?
+}
+class "追加式审计记录\nAudit (audit)" as Audit {
+  +id: int64
+  +happenedAt: timestamptz
+  +actorId? / role / hotelId?: string
+  +action / object / detail / result: string
+}
+class "异常与联系服务\nincidents.go" as IncidentService <<service>> {
+  +previewIncident(filters)
+  +openIncident / processIncident
+  +closeIncident / revealContact
+}
+Account "1" -- "0..*" Session
+Account "1" -- "0..*" Booking : 顾客所有者
+Booking "1" *-- "1" Contact
+Incident "1" *-- "0..*" Item
+Item "0..*" --> "1" Booking
+Policy ..> Account
+Policy ..> Session
+Policy ..> Booking
+Policy ..> Incident
+Policy ..> Contact
+IncidentService ..> Policy
+IncidentService ..> Incident
+IncidentService ..> Audit
+note top of Account
+  数据库 CHECK 约束保证：(role = 'staff') = (hotel_id IS NOT NULL)
+  口令采用 600,000 轮 PBKDF2-SHA256；管理员通过 -init-admin/-ensure-admin 初始化
+  停用工作人员同步删除其全部会话；受保护操作均以 FOR SHARE 复核账户有效
+end note
+note bottom of Contact
+  完整联系信息仅保存在 contacts 一处，不复制进版本、历史或导出 CSV
+  终态后满 7 天整起 contactAllowed 立即拒读，后台每 30 秒清空 name/phone
+  清理后仍保留 tail 尾号及订单业务关联
+end note
+note bottom of Item
+  主键：(incident_id, order_id)
+  联系时间与说明记在 contact_at / notes，操作同步写入 audit 与 order_history
+  处置进度与真实订单状态分离；联系失败保留原单
+end note
+note bottom of Audit
+  仅追加不提供修改删除接口；成功业务变更与成功日志同事务
+  不保存密码、联系人姓名、完整号码或原始请求体
+  顾客仅可见 order_history 投影，管理端按角色范围查询 audit
+end note
+note top of Policy
+  工作人员：所属酒店＋填写联系用途
+  管理员：关联具体异常事件编号（仅该事件覆盖订单）
+  终态 7 天读取期限同时约束三类角色
+end note
+@enduml
