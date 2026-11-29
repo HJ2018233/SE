@@ -54,7 +54,7 @@ package "Linux · Go 1.26 模块化单体服务（server/）" {
   Auth --> Persistence
 }
 SDK --> API : HTTPS / JSON\n（显式测试模式支持 HTTP）
-database "PostgreSQL 17/18\n（pgx/v5 连接池，12 张业务表）" as DB
+database "PostgreSQL 17/18\n（pgx/v5 连接池，15 张业务表）" as DB
 Persistence --> DB
 note right of Persistence
   写操作按 hotel_id 获取行锁（FOR UPDATE）

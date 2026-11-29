@@ -1,21 +1,8 @@
-# 酒店预订系统运行说明
+# 酒店预订系统开发与部署说明
 
-Go 服务运行于 Linux，使用 PostgreSQL 持久化。React + Fluent 界面由浏览器和 Tauri 共用。顾客可公开注册，管理员通过初始化命令创建，工作人员由管理员分配登录账户与所属酒店。
+Go 服务运行于 Linux，使用 PostgreSQL 持久化；React + Fluent 界面由浏览器与 Tauri 客户端共用。快速体验与 Docker Compose 一键启动请直接查看仓库根目录 [README.md](../README.md)，本文档面向本地源码开发、跨端客户端构建、生产安全部署与自动化复测。
 
-## Docker 一键启动
-
-如果未在宿主机安装 Go、Node.js 或 PostgreSQL，可直接通过 Docker Desktop（Windows / macOS）或 Docker Engine（Linux）在容器内构建并启动 Linux 版服务端、PostgreSQL 与静态前端：
-
-```bash
-docker compose up -d --build
-```
-
-- 宿主机默认仅在回环地址映射端口，浏览器访问 <http://127.0.0.1:8080/>（可通过环境变量 `HOTEL_PORT` 修改端口）。若需让局域网内的手机或平板设备直接访问，可显式设置 `HOTEL_BIND_HOST=0.0.0.0`（例如 `HOTEL_BIND_HOST=0.0.0.0 docker compose up -d --build`）。数据库端口默认不暴露到宿主机，避免与本机已有 PostgreSQL 冲突。
-- 首次启动会自动建表、以 `-ensure-admin` 创建默认验收管理员（账号 `admin`，密码 `hotel-admin-local`）并执行 `-seed` 注入示例酒店与 90 天日历；后续重启会自动跳过重复初始化。
-- 默认已设置仅限本机验收使用的示例密钥与口令，并预设 `HOTEL_ALLOWED_ORIGINS` 放行 `tauri://localhost`、`https://tauri.localhost`、`http://tauri.localhost`；生产部署请务必通过环境变量覆盖 `HOTEL_DB_PASSWORD`、`HOTEL_OPERATION_SECRET`、`HOTEL_ADMIN_USER` 与 `HOTEL_ADMIN_PASSWORD`。
-- 停止服务保留数据卷：`docker compose down`；停止并清空数据卷：`docker compose down -v`。
-
-## 本机启动
+## 本机源码启动与开发
 
 准备 Go 1.26、PostgreSQL、Node.js 和 npm。为服务建立独立数据库和有建表权限的数据库账户。通过运行环境提供以下变量。
 
