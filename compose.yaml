@@ -20,7 +20,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${HOTEL_PORT:-8080}:8080"
+      - "${HOTEL_BIND_HOST:-127.0.0.1}:${HOTEL_PORT:-8080}:8080"
     command: ["-listen", "0.0.0.0:8080", "-allow-http", "-static", "/srv/dist", "-ensure-admin", "-seed"]
     environment:
       HOTEL_DATABASE_URL: postgres://${HOTEL_DB_USER:-hotel}:${HOTEL_DB_PASSWORD:-hotel-local-password}@db:5432/${HOTEL_DB_NAME:-hotel}?sslmode=disable

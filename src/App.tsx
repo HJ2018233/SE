@@ -10,6 +10,7 @@ import {
   DialogSurface,
   DialogTitle,
   Field,
+  Input,
   Menu,
   MenuDivider,
   MenuItem,
@@ -35,11 +36,16 @@ import {
 } from "@fluentui/react-icons";
 import { AppContext } from "./context";
 import {
+  allowHttp,
   api,
   ApiError,
+  defaultApiBase,
   errorMessage,
+  getApiBase,
   getToken,
+  isInsecureHttpBase,
   prototype,
+  setApiBase,
   setToken,
 } from "./api";
 import type { Command, Credentials, Identity } from "./api";
@@ -137,6 +143,10 @@ export function App() {
   );
   const [toolsOpen, setToolsOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+  const [endpointOpen, setEndpointOpen] = useState(false);
+  const [activeEndpoint, setActiveEndpoint] = useState(() => getApiBase());
+  const [endpointInput, setEndpointInput] = useState(() => getApiBase());
+  const [endpointError, setEndpointError] = useState("");
   const [scrolled, setScrolled] = useState(false);
   const toasterId = useId();
   const { dispatchToast } = useToastController(toasterId);
@@ -359,6 +369,29 @@ export function App() {
           : "/explore",
     );
   };
+  const openEndpointDialog = () => {
+    setEndpointInput(activeEndpoint || defaultApiBase);
+    setEndpointError("");
+    setEndpointOpen(true);
+  };
+  const applyEndpoint = (nextValue: string) => {
+    const saved = setApiBase(nextValue);
+    if (!saved.ok) {
+      setEndpointError(saved.message);
+      return;
+    }
+    setToken("");
+    setIdentity(null);
+    setSignedIn(false);
+    setData(emptyData);
+    setReady(false);
+    setInitialError("");
+    setActiveEndpoint(saved.value);
+    setEndpointError("");
+    setEndpointOpen(false);
+    notify("已切换服务地址", "info");
+    void refresh();
+  };
   const id = path.split("/")[2];
   const isCustomerRoute =
     path === "/" ||
@@ -384,7 +417,17 @@ export function App() {
         {initialError && (
           <>
             <p>{initialError}</p>
-            <Button onClick={() => void refresh()}>重试</Button>
+            {!prototype && allowHttp && activeEndpoint && (
+              <p className="muted">当前服务地址：{activeEndpoint}</p>
+            )}
+            <div className="button-row">
+              <Button onClick={() => void refresh()}>重试</Button>
+              {!prototype && allowHttp && (
+                <Button appearance="subtle" onClick={openEndpointDialog}>
+                  设置服务地址
+                </Button>
+              )}
+            </div>
           </>
         )}
       </Empty>
@@ -667,6 +710,20 @@ export function App() {
           </span>
           <div>
             <span>北京时间 · 人民币</span>
+            {!prototype && allowHttp && isInsecureHttpBase(activeEndpoint) && (
+              <Badge appearance="tint" color="warning">
+                非加密 HTTP 测试
+              </Badge>
+            )}
+            {!prototype && allowHttp && (
+              <Button
+                size="small"
+                appearance="subtle"
+                onClick={openEndpointDialog}
+              >
+                服务地址
+              </Button>
+            )}
             {prototype && (
               <Button
                 size="small"
@@ -754,6 +811,48 @@ export function App() {
       >
         重置会清除这个浏览器中的原型操作，恢复初始示例。
       </ConfirmDialog>
+      {!prototype && allowHttp && (
+        <Dialog
+          open={endpointOpen}
+          onOpenChange={(_, d) => setEndpointOpen(d.open)}
+        >
+          <DialogSurface>
+            <DialogBody>
+              <DialogTitle>服务地址设置（HTTP 测试模式）</DialogTitle>
+              <DialogContent>
+                <p className="muted">
+                  供本机或局域网多设备免证书联调使用，切换后将清除当前登录会话。
+                </p>
+                <Field
+                  label="服务源地址"
+                  hint={`留空则恢复构建默认地址${defaultApiBase ? `（${defaultApiBase}）` : ""}`}
+                  validationState={endpointError ? "error" : "none"}
+                  validationMessage={endpointError || undefined}
+                >
+                  <Input
+                    value={endpointInput}
+                    onChange={(_, d) => {
+                      setEndpointInput(d.value);
+                      if (endpointError) setEndpointError("");
+                    }}
+                    placeholder="http://192.168.1.10:8080"
+                  />
+                </Field>
+              </DialogContent>
+              <DialogActions>
+                <Button onClick={() => setEndpointOpen(false)}>取消</Button>
+                <Button onClick={() => applyEndpoint("")}>恢复默认</Button>
+                <Button
+                  appearance="primary"
+                  onClick={() => applyEndpoint(endpointInput)}
+                >
+                  保存并重连
+                </Button>
+              </DialogActions>
+            </DialogBody>
+          </DialogSurface>
+        </Dialog>
+      )}
     </AppContext.Provider>
   );
 }

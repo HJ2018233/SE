@@ -10,7 +10,7 @@ Go 服务运行于 Linux，使用 PostgreSQL 持久化。React + Fluent 界面�
 docker compose up -d --build
 ```
 
-- 宿主机默认仅在回环地址映射端口，浏览器访问 <http://127.0.0.1:8080/>（可通过环境变量 `HOTEL_PORT` 修改端口）。数据库端口默认不暴露到宿主机，避免与本机已有 PostgreSQL 冲突。
+- 宿主机默认仅在回环地址映射端口，浏览器访问 <http://127.0.0.1:8080/>（可通过环境变量 `HOTEL_PORT` 修改端口）。若需让局域网内的手机或平板设备直接访问，可显式设置 `HOTEL_BIND_HOST=0.0.0.0`（例如 `HOTEL_BIND_HOST=0.0.0.0 docker compose up -d --build`）。数据库端口默认不暴露到宿主机，避免与本机已有 PostgreSQL 冲突。
 - 首次启动会自动建表、以 `-ensure-admin` 创建默认验收管理员（账号 `admin`，密码 `hotel-admin-local`）并执行 `-seed` 注入示例酒店与 90 天日历；后续重启会自动跳过重复初始化。
 - 默认已设置仅限本机验收使用的示例密钥与口令，并预设 `HOTEL_ALLOWED_ORIGINS` 放行 `tauri://localhost`、`https://tauri.localhost`、`http://tauri.localhost`；生产部署请务必通过环境变量覆盖 `HOTEL_DB_PASSWORD`、`HOTEL_OPERATION_SECRET`、`HOTEL_ADMIN_USER` 与 `HOTEL_ADMIN_PASSWORD`。
 - 停止服务保留数据卷：`docker compose down`；停止并清空数据卷：`docker compose down -v`。
@@ -44,6 +44,10 @@ go -C server build -o ../.local/hotel-booking .
 
 - 桌面开发使用 `npm run tauri -- dev`。Windows 11 需要 MSVC 与 WebView2，macOS 使用 Xcode 工具链。Linux 开发检查需要 GTK 3 与 WebKitGTK 4.1。
 - 分发构建设置 `VITE_API_BASE_URL` 为 Go 服务的 HTTPS 源地址，执行 `npm run tauri -- build`。服务端以 `HOTEL_ALLOWED_ORIGINS` 允许实际客户端 WebView 源，多个值用逗号分隔，例如 `tauri://localhost,https://tauri.localhost`。
+- **显式 HTTP 测试开关（免装证书本机 / 局域网联调）**：默认发布配置仍强制 HTTPS（`useHttpsScheme: true`、CSP 仅放行 `https:`）。仅在需要免证书跨设备测试时，显式使用以下开关：
+  - **服务端**：添加 `-allow-http` 参数或设置环境变量 `HOTEL_ALLOW_HTTP=1`，允许在非回环地址提供明文 HTTP；配合 `HOTEL_ALLOWED_ORIGINS` 放行客户端实际源（例如 `http://tauri.localhost,tauri://localhost`）。
+  - **桌面客户端**：执行 `npm run tauri:build:http`（默认指向 `http://127.0.0.1:8080`），或传入局域网服务地址 `npm run tauri:build:http -- --api http://192.168.1.10:8080`。该命令会自动叠加 [src-tauri/tauri.http.conf.json](src-tauri/tauri.http.conf.json)（关闭 `useHttpsScheme` 并放行 `http:` CSP）、设置 `HOTEL_ALLOW_HTTP=1`，并在界面底部显示「非加密 HTTP 测试」提示及运行时切换「服务地址」入口。
+  - **移动端补充**：执行 `npm run tauri:build:http -- android --api http://<局域网IP>:8080` 或 `ios --api http://<局域网IP>:8080` 时，系统原生网络策略默认仍拦截明文 HTTP；Android 需在生成的 `src-tauri/gen/android` 清单 `application` 节点临时开启 `android:usesCleartextTraffic="true"`，iPadOS 需在生成的 `src-tauri/gen/apple` 的 `Info.plist` 中配置 `NSAppTransportSecurity`（如 `NSAllowsLocalNetworking` 或 `NSAllowsArbitraryLoads`）。
 - iPadOS 与 Android 在对应设备开发环境中使用 Tauri 的 `ios init` 和 `android init` 生成项目，再执行对应的 `build` 命令。iPadOS 需要 macOS 和 Xcode。四个平台共用同一入口和权限逻辑。
 - 对外直接提供 HTTPS 时，设置 `HOTEL_TLS_CERT` 与 `HOTEL_TLS_KEY` 并指定监听地址。通过同机 HTTPS 反向代理时，Go 可保留在回环地址。
 

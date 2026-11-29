@@ -10,11 +10,17 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func envBool(name string) bool {
+	v := strings.TrimSpace(os.Getenv(name))
+	return v == "1" || strings.EqualFold(v, "true")
+}
 
 func validateListenAddress(address, cert, key string, allowHTTP bool) error {
 	if (cert == "") != (key == "") {
@@ -32,7 +38,7 @@ func validateListenAddress(address, cert, key string, allowHTTP bool) error {
 
 func run() error {
 	address := flag.String("listen", "127.0.0.1:8080", "HTTP listen address (loopback unless TLS is enabled)")
-	allowHTTP := flag.Bool("allow-http", false, "allow plain HTTP on non-loopback addresses (for containers or local reverse proxies)")
+	allowHTTP := flag.Bool("allow-http", envBool("HOTEL_ALLOW_HTTP"), "allow plain HTTP on non-loopback addresses (or set HOTEL_ALLOW_HTTP=1)")
 	static := flag.String("static", "", "optional built frontend directory")
 	seed := flag.Bool("seed", false, "add sample hotel catalog before startup")
 	initialize := flag.Bool("init-admin", false, "create the first admin and exit")

@@ -12,11 +12,87 @@ import type {
 } from "./model";
 
 export const prototype = import.meta.env.MODE === "prototype";
-const base = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+export const allowHttp = import.meta.env.VITE_ALLOW_HTTP === "1";
+export const defaultApiBase = (
+  import.meta.env.VITE_API_BASE_URL || ""
+).replace(/\/$/, "");
+const apiBaseKey = "hotel-api-base-v1";
 const tokenKey = "hotel-session-v2";
+
+export function parseApiBase(
+  input: string,
+  httpAllowed = allowHttp,
+): { ok: true; value: string } | { ok: false; message: string } {
+  const trimmed = input.trim();
+  if (!trimmed) return { ok: true, value: "" };
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      ok: false,
+      message: httpAllowed
+        ? "请输入有效的服务源地址，例如 http://192.168.1.10:8080 或 https://hotel.example.edu。"
+        : "请输入有效的 HTTPS 服务源地址，例如 https://hotel.example.edu。",
+    };
+  }
+  const protocolOk = httpAllowed
+    ? parsed.protocol === "https:" || parsed.protocol === "http:"
+    : parsed.protocol === "https:";
+  if (
+    !protocolOk ||
+    parsed.username ||
+    parsed.password ||
+    parsed.pathname !== "/" ||
+    parsed.search ||
+    parsed.hash
+  ) {
+    return {
+      ok: false,
+      message: httpAllowed
+        ? "服务地址应为纯净的 HTTP 或 HTTPS 源地址（不含路径、参数或认证信息）。"
+        : "服务地址应为纯净的 HTTPS 源地址（不含路径、参数或认证信息）。",
+    };
+  }
+  return { ok: true, value: parsed.origin };
+}
+
+export function getApiBase(): string {
+  if (!prototype && allowHttp) {
+    try {
+      const saved = localStorage.getItem(apiBaseKey);
+      if (saved) {
+        const parsed = parseApiBase(saved, true);
+        if (parsed.ok && parsed.value) return parsed.value;
+      }
+    } catch {
+      /* Ignore storage access errors in restricted WebViews. */
+    }
+  }
+  return defaultApiBase;
+}
+
+export function setApiBase(
+  input: string,
+): { ok: true; value: string } | { ok: false; message: string } {
+  const parsed = parseApiBase(input, allowHttp);
+  if (!parsed.ok) return parsed;
+  try {
+    if (parsed.value) localStorage.setItem(apiBaseKey, parsed.value);
+    else localStorage.removeItem(apiBaseKey);
+  } catch {
+    return { ok: false, message: "当前环境无法保存服务地址。" };
+  }
+  return { ok: true, value: getApiBase() };
+}
+
+export function isInsecureHttpBase(url = getApiBase()): boolean {
+  return url.startsWith("http://");
+}
 
 export function resolveAssetUrl(url?: string): string {
   if (!url) return "";
+  const base = getApiBase();
   if (url.startsWith("/api/") && base) return `${base}${url}`;
   return url;
 }
@@ -121,7 +197,7 @@ async function request<T>(
   const headers = new Headers({ Accept: "application/json" });
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (payload !== undefined) headers.set("Content-Type", "application/json");
-  const response = await fetch(`${base}/api${path}`, {
+  const response = await fetch(`${getApiBase()}/api${path}`, {
     method: payload === undefined ? "GET" : "POST",
     headers,
     body: payload === undefined ? undefined : JSON.stringify(payload),
@@ -242,7 +318,7 @@ export const api = {
     const headers = new Headers({ Accept: "application/json" });
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const response = await fetch(`${base}/api/photos`, {
+    const response = await fetch(`${getApiBase()}/api/photos`, {
       method: "POST",
       headers,
       body: form,

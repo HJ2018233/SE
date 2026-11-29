@@ -78,3 +78,32 @@ func TestValidateListenAddress(t *testing.T) {
 		})
 	}
 }
+
+func TestEnvBool(t *testing.T) {
+	const key = "HOTEL_TEST_ENV_BOOL"
+	cases := []struct {
+		name  string
+		value string
+		set   bool
+		want  bool
+	}{
+		{name: "unset", set: false, want: false},
+		{name: "zero", set: true, value: "0", want: false},
+		{name: "false", set: true, value: "false", want: false},
+		{name: "one", set: true, value: "1", want: true},
+		{name: "true_lower", set: true, value: "true", want: true},
+		{name: "true_padded_upper", set: true, value: " TRUE ", want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.set {
+				t.Setenv(key, tc.value)
+			} else {
+				t.Setenv(key, "")
+			}
+			if got := envBool(key); got != tc.want {
+				t.Fatalf("envBool(%q=%q) = %t, want %t", key, tc.value, got, tc.want)
+			}
+		})
+	}
+}

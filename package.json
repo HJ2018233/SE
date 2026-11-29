@@ -13,6 +13,7 @@
     "screenshots": "node tools/capture-ui.mjs",
     "dev:prototype": "vite --mode prototype --host 127.0.0.1 --port 5173",
     "tauri": "tauri",
+    "tauri:build:http": "node tools/tauri-http.mjs",
     "test:live": "PLAYWRIGHT_BROWSERS_PATH=.local/browsers playwright test tests/live.spec.ts"
   },
   "dependencies": {
