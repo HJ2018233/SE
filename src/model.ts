@@ -13,6 +13,11 @@ export type Conditions = {
   min: string;
   max: string;
 };
+export type HotelPhoto = {
+  id: string;
+  url: string;
+  caption: string;
+};
 export type Hotel = {
   id: string;
   name: string;
@@ -25,6 +30,7 @@ export type Hotel = {
   offset: number;
   enabled: boolean;
   phone: string;
+  photos?: HotelPhoto[];
 };
 export type Room = {
   hotel?: string;
@@ -58,12 +64,14 @@ export type Order = {
   terminalAt?: number;
   phoneTail?: string;
   incident?: string;
+  occupancy?: Record<string, string>;
 };
 export type CalendarEntry = {
   total: number;
   price: number;
   stopped: boolean;
   version: number;
+  occupied?: number;
 };
 export type Incident = {
   id: string;
@@ -92,12 +100,14 @@ export type Audit = {
 };
 export type Account = {
   id: string;
+  username?: string;
   label: string;
   role: string;
   hotel: string;
   enabled: boolean;
 };
 export type DemoData = {
+  connected?: boolean;
   hotels: Hotel[];
   rooms: Room[];
   roomDetails?: Record<string, Partial<Room>>;
@@ -117,26 +127,71 @@ export const TODAY = new Intl.DateTimeFormat("sv-SE", {
   month: "2-digit",
   day: "2-digit",
 }).format(new Date());
+export const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,63}$/;
+export function utf8ByteLength(value: string) {
+  return new TextEncoder().encode(value).length;
+}
+export function normalizeDigits(input: string) {
+  return input
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[。．]/g, ".");
+}
+export function daysInMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+export function formatIsoDate(year: number, month: number, day: number) {
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+export function parseIsoDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y, m, d] = value.split("-").map(Number);
+  if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== m - 1 ||
+    dt.getUTCDate() !== d
+  )
+    return null;
+  return { year: y, month: m, day: d };
+}
+export function isValidIsoDate(value: string) {
+  return parseIsoDate(value) !== null;
+}
 export function addDays(date: string, n: number) {
-  return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(Date.parse(`${date}T00:00:00+08:00`) + n * 86400000));
+  const parsed = parseIsoDate(date);
+  if (!parsed) return date;
+  const dt = new Date(
+    Date.UTC(parsed.year, parsed.month - 1, parsed.day + n),
+  );
+  return formatIsoDate(
+    dt.getUTCFullYear(),
+    dt.getUTCMonth() + 1,
+    dt.getUTCDate(),
+  );
 }
 export function days(start: string, end: string) {
-  const count = Math.round((Date.parse(end) - Date.parse(start)) / 86400000);
+  const s = parseIsoDate(start);
+  const e = parseIsoDate(end);
+  if (!s || !e) return [];
+  const count = Math.round(
+    (Date.UTC(e.year, e.month - 1, e.day) -
+      Date.UTC(s.year, s.month - 1, s.day)) /
+      86400000,
+  );
   return Array.from(
     { length: Number.isFinite(count) ? Math.max(0, Math.min(count, 366)) : 0 },
     (_, i) => addDays(start, i),
   );
 }
 export function shortDate(date: string) {
-  const [, m, d] = date.split("-");
-  return `${Number(m)}月${Number(d)}日`;
+  const parsed = parseIsoDate(date);
+  if (!parsed) return date;
+  return `${parsed.month}月${parsed.day}日`;
 }
 export function weekday(date: string) {
+  const parsed = parseIsoDate(date);
+  if (!parsed) return "";
   return new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai",
     weekday: "short",
@@ -152,6 +207,24 @@ export function dateTime(value = Date.now()) {
     second: "2-digit",
     hour12: false,
   }).format(new Date(value));
+}
+export function formatDisplayTime(value: string) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}/.test(value)) return value;
+  const normalized = value
+    .replace(/^(\d{4}-\d{2}-\d{2})\s+/, "$1T")
+    .replace(/([+-]\d{2})$/, "$1:00");
+  const ms = Date.parse(normalized);
+  if (!Number.isFinite(ms)) return value;
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(new Date(ms));
 }
 export function money(cents: number) {
   return `¥${(cents / 100).toLocaleString("zh-CN", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -194,6 +267,18 @@ const hotels: Hotel[] = [
     offset: 0,
     enabled: true,
     phone: "025-00000001",
+    photos: [
+      {
+        id: "seed-qt-cover",
+        url: "/images/courtyard-room.png",
+        caption: "庭院大床房 · 晨光木韵",
+      },
+      {
+        id: "seed-qt-entrance",
+        url: "/images/garden-entrance.png",
+        caption: "中式庭院入口 · 灰砖绿植",
+      },
+    ],
   },
   {
     id: "xw",
@@ -208,6 +293,13 @@ const hotels: Hotel[] = [
     offset: 6000,
     enabled: true,
     phone: "025-00000002",
+    photos: [
+      {
+        id: "seed-xw-cover",
+        url: "/images/lake-room.png",
+        caption: "湖景客房 · 宽窗茶席",
+      },
+    ],
   },
   {
     id: "ys",
@@ -222,6 +314,13 @@ const hotels: Hotel[] = [
     offset: -7000,
     enabled: true,
     phone: "025-00000003",
+    photos: [
+      {
+        id: "seed-ys-cover",
+        url: "/images/garden-entrance.png",
+        caption: "泊舍小院 · 灰砖与暖木",
+      },
+    ],
   },
 ];
 const rooms: Room[] = [
@@ -413,8 +512,23 @@ export function loadData(): DemoData {
       saved?.rooms?.length &&
       saved?.orders &&
       saved?.accounts
-    )
-      return expirePending(saved);
+    ) {
+      const normalizedHotels = saved.hotels.map((h) => ({
+        ...h,
+        photos: Array.isArray(h.photos)
+          ? h.photos
+          : h.image
+            ? [
+                {
+                  id: `legacy-${h.id}`,
+                  url: h.image,
+                  caption: h.caption || h.name,
+                },
+              ]
+            : [],
+      }));
+      return expirePending({ ...saved, hotels: normalizedHotels });
+    }
   } catch {
     /* Start with disposable demo fixtures when local data is unavailable. */
   }
@@ -471,6 +585,8 @@ export function calendarEntry(
   date: string,
 ): CalendarEntry {
   const value = data.calendar[entryKey(hotel, room, date)];
+  if (data.connected) return value || { total: 0, price: 0, stopped: true, version: 0, occupied: 0 };
+
   return (
     value || {
       total: 12,
@@ -483,6 +599,7 @@ export function calendarEntry(
   );
 }
 export function nightState(order: Order, date: string) {
+  if (order.occupancy) return order.occupancy[date] || "已释放";
   if (order.status === "待确认")
     return order.deadline <= Date.now() ? "已释放" : "预占";
   if (order.status === "已确认") return "承诺";
@@ -517,6 +634,13 @@ export function occupied(
   date: string,
   exclude?: string,
 ) {
+  if (data.connected) {
+    const total = calendarEntry(data, hotel, room, date).occupied || 0;
+    const own = exclude && data.orders.find((o) =>
+      o.id === exclude && o.room === room && o.occupancy?.[date] === "承诺");
+    if (own && total) return Math.max(0, total - own.rooms);
+    return total;
+  }
   return data.orders
     .filter(
       (o) =>
@@ -539,7 +663,7 @@ export function incidentBlocked(
     (i) =>
       !i.closed &&
       i.hotel === hotel &&
-      i.room === room &&
+      (!i.room || i.room === room) &&
       i.start <= date &&
       date < i.end,
   );
@@ -552,6 +676,9 @@ export function available(
   exclude?: string,
 ) {
   const entry = calendarEntry(data, hotel, room, date);
+  if (data.connected && (date < TODAY || (date === TODAY && Date.now() >= Date.parse(`${TODAY}T18:00:00+08:00`)))) {
+    return 0;
+  }
   return entry.stopped ||
     incidentBlocked(data, hotel, room, date) ||
     !data.hotels.find((h) => h.id === hotel)?.enabled ||
@@ -574,9 +701,12 @@ export function quote(
   }));
 }
 export function validConditions(c: Conditions): string {
-  const length = days(c.start, c.end).length;
   if (!c.city.trim()) return "请填写目的地城市。";
-  if (!c.start || !c.end || c.end <= c.start) return "离店日期应晚于入住日期。";
+  if (!c.start || !c.end) return "请填写完整的入住与离店日期。";
+  if (!isValidIsoDate(c.start) || !isValidIsoDate(c.end))
+    return "请输入有效的公历日期。";
+  const length = days(c.start, c.end).length;
+  if (c.end <= c.start) return "离店日期应晚于入住日期。";
   if (c.start < TODAY) return "入住日期不能早于今天。";
   if (length < 1 || length > 14) return "请选择连续 1 至 14 晚。";
   if (!Number.isInteger(c.rooms) || c.rooms < 1 || c.rooms > 3)
@@ -605,6 +735,77 @@ export function validConditions(c: Conditions): string {
     return "最低每晚价不能高于最高每晚价。";
   return "";
 }
+export function hotelPhotos(hotel?: Hotel | null): HotelPhoto[] {
+  if (!hotel) return [];
+  if (Array.isArray(hotel.photos)) return hotel.photos;
+  return hotel.image
+    ? [
+        {
+          id: `cover-${hotel.id}`,
+          url: hotel.image,
+          caption: hotel.caption || hotel.name,
+        },
+      ]
+    : [];
+}
+
+export function roomUnavailableReason(
+  data: DemoData,
+  hotelId: string,
+  room: Room,
+  c: Conditions,
+  exclude?: string,
+): string {
+  const resolved = hotelRoom(data, hotelId, room.id);
+  if (!resolved) return "房型信息不存在";
+  const hotel = data.hotels.find((h) => h.id === hotelId);
+  if (hotel && !hotel.enabled) return "酒店当前未营业";
+  if (!resolved.enabled) return "房型已停用";
+  if (c.people > resolved.capacity * c.rooms) {
+    return `人数超限（最多可住 ${resolved.capacity * c.rooms} 人）`;
+  }
+  const stayDates = days(c.start, c.end);
+  if (!stayDates.length || c.start < TODAY) return "所选日期不可订";
+  if (data.connected && c.start === TODAY) {
+    const hour = Number(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Shanghai",
+        hour: "2-digit",
+        hour12: false,
+      }).format(new Date()),
+    );
+    if (hour >= 18) return "今日 18:00 后不可预订当日入住";
+  }
+  for (const date of stayDates) {
+    if (incidentBlocked(data, hotelId, resolved.id, date)) {
+      return "所选日期异常停售";
+    }
+    const key = entryKey(hotelId, resolved.id, date);
+    const hasEntry = Object.prototype.hasOwnProperty.call(data.calendar, key);
+    const entry = calendarEntry(data, hotelId, resolved.id, date);
+    if ((data.connected && !hasEntry) || entry.price <= 0) {
+      return "所选日期暂未排期";
+    }
+    if (entry.stopped) {
+      return "所选日期已停售";
+    }
+    if (available(data, hotelId, resolved.id, date, exclude) < c.rooms) {
+      return "所选日期房量不足";
+    }
+  }
+  return "";
+}
+
+export function roomBookable(
+  data: DemoData,
+  hotelId: string,
+  room: Room,
+  c: Conditions,
+  exclude?: string,
+): boolean {
+  return roomUnavailableReason(data, hotelId, room, c, exclude) === "";
+}
+
 export function roomMatches(
   data: DemoData,
   hotel: string,
@@ -615,11 +816,12 @@ export function roomMatches(
   room = hotelRoom(data, hotel, room.id);
   return (
     room.enabled &&
-    (c.type === "all" || room.id === c.type) &&
+    (c.type === "all" || room.id === c.type || room.name === c.type) &&
     c.people <= room.capacity * c.rooms &&
     days(c.start, c.end).every((date) => {
       const entry = calendarEntry(data, hotel, room.id, date);
       return (
+        entry.price > 0 &&
         available(data, hotel, room.id, date, exclude) >= c.rooms &&
         (!c.min || entry.price >= Number(c.min) * 100) &&
         (!c.max || entry.price <= Number(c.max) * 100)

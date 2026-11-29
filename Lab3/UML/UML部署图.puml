@@ -1,0 +1,82 @@
+@startuml
+' 公共样式已内嵌，单文件可独立渲染。
+skinparam backgroundColor white
+skinparam defaultFontName "Noto Sans CJK SC"
+skinparam defaultFontSize 15
+skinparam titleFontSize 21
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam ArrowColor #43556A
+skinparam LineColor #43556A
+skinparam classAttributeFontSize 13
+skinparam classBackgroundColor #F7F9FC
+skinparam classBorderColor #65778B
+skinparam packageBackgroundColor #F4F7FB
+skinparam packageBorderColor #94A1B0
+skinparam componentBackgroundColor #F4F7FB
+skinparam componentBorderColor #65778B
+skinparam noteBackgroundColor #FFF9E9
+skinparam noteBorderColor #B8A273
+skinparam noteFontSize 13
+skinparam sequenceMessageAlign center
+skinparam sequenceArrowThickness 1
+skinparam dpi 150
+
+' requirements: REQ-001 REQ-018 REQ-019 REQ-020 REQ-021 REQ-022
+title 部署图｜多端客户端、Linux / Docker 服务与独立备份（实验三实现版）
+top to bottom direction
+node "用户设备（共享 React + Fluent + Tauri 入口）" as Clients {
+  node "Windows 11（已构建实测）" as Win {
+    artifact "Tauri 客户端\nWebView2" as WinApp
+  }
+  node "macOS（已构建实测）" as Mac {
+    artifact "Tauri 客户端\nWKWebView" as MacApp
+  }
+  node "Android（已构建实测）" as Android {
+    artifact "Tauri 客户端\nAndroid WebView" as AndroidApp
+  }
+  node "iPadOS（架构覆盖）" as Pad {
+    artifact "Tauri iOS 目标\n待 Xcode 签名构建" as PadApp
+  }
+}
+Win -[hidden]right-> Mac
+Mac -[hidden]right-> Android
+Android -[hidden]right-> Pad
+node "Linux 服务主机（支持本机运行或 Docker Compose 容器部署）" as Linux {
+  node "HTTPS 入口\nGo 原生 TLS 或同机反向代理\n（容器/局域网测试可显式 -allow-http）" as Gateway
+  node "Go 服务进程（hotel-booking）" as Go {
+    artifact "HTTP API + 静态前端（dist）" as App
+    artifact "后台维护循环（每 30 秒）\n超时释放 / 7日联系清理 / 会话清理" as Jobs
+    artifact "启动与恢复检查\n自动迁移 / -ensure-admin / -seed / -check" as Ready
+  }
+  database "PostgreSQL 17/18\n（本机实例或 postgres:17-alpine 容器）" as DB
+  artifact "持久化数据卷（pgdata / 本地目录）" as Data
+  artifact "每日 pg_dump --format=custom" as Backup
+}
+node "独立备份存储\n与业务数据磁盘隔离、限制访问" as Store {
+  artifact "逻辑完整备份（.dump）" as Snapshot
+}
+Clients --> Gateway : HTTPS / JSON\n（测试模式可选 HTTP）
+Gateway --> App : 内部转发 / 同进程监听
+App --> DB
+Jobs --> DB
+Ready --> DB
+DB -- Data : 持久化
+Backup --> DB : 一致备份
+Backup --> Snapshot : 每日归档
+Snapshot ..> DB : pg_restore + -check 校验后切换
+note bottom of Go
+  非回环监听默认要求配置 HOTEL_TLS_CERT / HOTEL_TLS_KEY；
+  容器内或反代场景通过 -allow-http 显式放行回环映射；
+  恢复新库后先执行 hotel-booking -check 校验订单、占用与审计一致性
+end note
+note bottom of Store
+  目标恢复点损失不超过 24 小时；
+  恢复保留原终态时间，不延长 7 日联系信息读取期限
+end note
+note bottom of Clients
+  三类角色共用同一套客户端与浏览器界面；
+  本次已完成 Windows 11、macOS、Android 跨端构建与联调验证，
+  并通过 Docker Compose 与 Linux 本机双路径验证服务端部署
+end note
+@enduml

@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${HOTEL_DB_NAME:-hotel}
+      POSTGRES_USER: ${HOTEL_DB_USER:-hotel}
+      POSTGRES_PASSWORD: ${HOTEL_DB_PASSWORD:-hotel-local-password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${HOTEL_BIND_HOST:-127.0.0.1}:${HOTEL_PORT:-8080}:8080"
+    command: ["-listen", "0.0.0.0:8080", "-allow-http", "-static", "/srv/dist", "-ensure-admin", "-seed"]
+    environment:
+      HOTEL_DATABASE_URL: postgres://${HOTEL_DB_USER:-hotel}:${HOTEL_DB_PASSWORD:-hotel-local-password}@db:5432/${HOTEL_DB_NAME:-hotel}?sslmode=disable
+      HOTEL_OPERATION_SECRET: ${HOTEL_OPERATION_SECRET:-local-demo-operation-secret-replace-for-prod-32b}
+      HOTEL_ADMIN_USER: ${HOTEL_ADMIN_USER:-admin}
+      HOTEL_ADMIN_PASSWORD: ${HOTEL_ADMIN_PASSWORD:-hotel-admin-local}
+      HOTEL_ALLOWED_ORIGINS: ${HOTEL_ALLOWED_ORIGINS:-tauri://localhost,https://tauri.localhost,http://tauri.localhost}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  pgdata: {}

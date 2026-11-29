@@ -1,0 +1,72 @@
+@startuml
+' 公共样式已内嵌，单文件可独立渲染。
+skinparam backgroundColor white
+skinparam defaultFontName "Noto Sans CJK SC"
+skinparam defaultFontSize 15
+skinparam titleFontSize 21
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam ArrowColor #43556A
+skinparam LineColor #43556A
+skinparam classAttributeFontSize 13
+skinparam classBackgroundColor #F7F9FC
+skinparam classBorderColor #65778B
+skinparam packageBackgroundColor #F4F7FB
+skinparam packageBorderColor #94A1B0
+skinparam componentBackgroundColor #F4F7FB
+skinparam componentBorderColor #65778B
+skinparam noteBackgroundColor #FFF9E9
+skinparam noteBorderColor #B8A273
+skinparam noteFontSize 13
+skinparam sequenceMessageAlign center
+skinparam sequenceArrowThickness 1
+skinparam dpi 150
+
+' requirements: REQ-001 REQ-002 REQ-003 REQ-004 REQ-005 REQ-006 REQ-007 REQ-008 REQ-009 REQ-010 REQ-011 REQ-012 REQ-013 REQ-014 REQ-015 REQ-016 REQ-017 REQ-018 REQ-019 REQ-020 REQ-021 REQ-022
+title 组件图｜共享客户端与 Go 模块化单体（实验三实现版）
+top to bottom direction
+package "客户端：同一应用，按角色提供功能（src/ + src-tauri/）" {
+  component "React 19 + TypeScript\nFluent UI v9 响应式界面\n(App / customer / management / PhotoManager)" as UI
+  component "Tauri v2 平台外壳\nWebView 容器与多端构建配置" as Native
+  component "API 客户端（src/api.ts）\nBearer 会话 / 操作标识 / 结果查回 / 服务地址切换" as SDK
+  UI --> SDK
+  UI --> Native
+}
+package "Linux · Go 1.26 模块化单体服务（server/）" {
+  component "HTTP 路由与静态托管\nhttp.go / main.go（含 CORS 与 TLS 校验）" as API
+  component "身份认证与权限矩阵\nauth.go / commands.go（PBKDF2 + 12h 会话）" as Auth
+  package "业务模块（共享 pgx.Tx 事务上下文）" as Business {
+    component "酒店、房型、日历与相册\ncatalog.go / photos.go" as Catalog
+    component "搜索、报价与状态快照\nqueries.go" as Search
+    component "订单与履约\norders.go / commands.go" as Booking
+    component "异常处置与联系揭示\nincidents.go" as Incident
+    component "间夜统计与一致导出\nstats.go" as Report
+    Search --> Catalog : 报价、房态与相册读取
+    Booking --> Catalog : 同事务库存校验与更新
+    Incident --> Booking : 复用状态转换与订单校验
+    Catalog -[hidden]right-> Report
+  }
+  component "持久化、锁、审计与维护\nstore.go / schema.sql\n（酒店行锁 / 每30秒超时与清理 / -check 校验）" as Persistence
+  API --> Auth
+  API --> Business : 分发查询与命令
+  Business ..> Auth : 每次受保护操作复核账户与范围
+  Business --> Persistence : 共享事务提交状态、占用、幂等与审计
+  Auth --> Persistence
+}
+SDK --> API : HTTPS / JSON\n（显式测试模式支持 HTTP）
+database "PostgreSQL 17/18\n（pgx/v5 连接池，12 张业务表）" as DB
+Persistence --> DB
+note right of Persistence
+  写操作按 hotel_id 获取行锁（FOR UPDATE）
+  订单状态、逐晚占用、价格版本、幂等结果与成功审计同事务提交
+  业务拒绝在子事务回滚业务变更，但保留到期清理与脱敏失败日志
+end note
+note left of Auth
+  authorizedCommand + commandHotel 统一约束角色与资源范围
+  管理员同样遵守业务状态前置条件与报价确认规则
+end note
+note bottom of UI
+  顾客、工作人员、管理员三类角色共用同一套响应式前端
+  桌面与移动端自动适配布局；客户端不裁决库存与订单最终状态
+end note
+@enduml

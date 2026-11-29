@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Avatar,
   Badge,
   Button,
   Checkbox,
+  DrawerBody,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerHeaderTitle,
   Field,
   Input,
+  OverlayDrawer,
   Radio,
   RadioGroup,
   Select,
@@ -15,31 +20,49 @@ import {
 } from "@fluentui/react-components";
 import {
   ArrowRight24Regular,
-  Bed24Regular,
   CalendarLtr24Regular,
-  CheckmarkCircle24Regular,
+  Checkmark16Regular,
+  Dismiss20Regular,
   Filter20Regular,
   Location20Regular,
 } from "@fluentui/react-icons";
 import { useApp } from "../context";
 import {
+  api,
+  ApiError,
+  bookingInput,
+  errorMessage,
+  operationKey,
+} from "../api";
+import type { Quote } from "../api";
+import {
   activeStatuses,
+  addDays,
+  hotelPhotos,
   hotelRooms,
   hotelRoom,
   available,
   dateTime,
   days,
+  formatDisplayTime,
   initialConditions,
+  isValidIsoDate,
   money,
   nightState,
+  normalizeDigits,
   quote,
+  roomBookable,
   roomMatches,
+  roomUnavailableReason,
   shortDate,
   statuses,
+  TODAY,
   total,
+  USERNAME_PATTERN,
+  utf8ByteLength,
   validConditions,
 } from "../model";
-import type { Conditions, Hotel, Night, Order, OrderStatus } from "../model";
+import type { Conditions, Hotel, Night, Order, Room } from "../model";
 import {
   Back,
   ConditionsDialog,
@@ -47,73 +70,190 @@ import {
   Empty,
   Heading,
   NightQuote,
+  NightStateBadge,
   Notice,
   Price,
   StaySummary,
   ConditionFields,
   Status,
 } from "../components/shared";
+import { FluentDatePicker } from "../components/DateField";
+import { HotelImage } from "../components/HotelImage";
+import { HotelGallery } from "../components/HotelGallery";
 
 export function Explore() {
-  const { data, conditions, setConditions, go } = useApp();
+  const { data, conditions, setConditions, go, connected } = useApp();
   const [edit, setEdit] = useState(false),
     [filter, setFilter] = useState(false),
     [sort, setSort] = useState("editorial");
-  const offer = (hotel: Hotel) =>
-    hotelRooms(data, hotel.id)
+  const [liveOffers, setLiveOffers] = useState<Quote[] | null>(null);
+  const [searchError, setSearchError] = useState("");
+  const [offerOffset, setOfferOffset] = useState(0);
+  useEffect(() => {
+    setOfferOffset(0);
+  }, [conditions]);
+  useEffect(() => {
+    if (!connected) return;
+    let active = true;
+    setLiveOffers(null);
+    setSearchError("");
+    void api
+      .search(
+        conditions,
+        conditions.type === "all" ? "" : conditions.type,
+        offerOffset,
+      )
+      .then((result) => {
+        if (active) setLiveOffers(result);
+      })
+      .catch((error) => {
+        if (active) {
+          setLiveOffers([]);
+          setSearchError(errorMessage(error));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [connected, conditions, offerOffset]);
+  const liveBestByHotel = useMemo(() => {
+    const map = new Map<string, { room: Room; nights: Night[]; total: number }>();
+    if (!connected || !liveOffers) return map;
+    for (const item of liveOffers) {
+      const roomObj = hotelRoom(data, item.hotel, item.room);
+      if (!roomObj || !item.nights?.length) continue;
+      const existing = map.get(item.hotel);
+      if (!existing || item.total < existing.total) {
+        map.set(item.hotel, {
+          room: roomObj,
+          nights: item.nights,
+          total: item.total,
+        });
+      }
+    }
+    return map;
+  }, [connected, liveOffers, data]);
+  const bestOffer = (
+    hotel: Hotel,
+  ): { room: Room; nights: Night[]; total: number } | undefined => {
+    if (connected) return liveBestByHotel.get(hotel.id);
+    return hotelRooms(data, hotel.id)
       .filter((room) => roomMatches(data, hotel.id, room, conditions))
-      .sort(
-        (a, b) =>
-          total(quote(data, hotel.id, a.id, conditions)) -
-          total(quote(data, hotel.id, b.id, conditions)),
-      )[0];
+      .map((room) => {
+        const nights = quote(data, hotel.id, room.id, conditions);
+        return { room, nights, total: total(nights, conditions.rooms) };
+      })
+      .sort((a, b) => a.total - b.total)[0];
+  };
   const hotels = data.hotels.filter(
-    (h) => h.enabled && h.city === conditions.city.trim() && offer(h),
+    (h) =>
+      h.enabled && (connected || h.city === conditions.city.trim()) && bestOffer(h),
   );
   if (sort === "price")
     hotels.sort(
       (a, b) =>
-        total(quote(data, a.id, offer(a).id, conditions)) -
-          total(quote(data, b.id, offer(b).id, conditions)) ||
+        (bestOffer(a)?.total || 0) - (bestOffer(b)?.total || 0) ||
         a.id.localeCompare(b.id),
     );
   const featured = hotels[0],
+    featuredOffer = featured ? bestOffer(featured) : undefined,
+    featuredMinNightPrice = featuredOffer
+      ? Math.min(...featuredOffer.nights.map((n) => n.price))
+      : 0,
     count = days(conditions.start, conditions.end).length;
+  const activeFilterCount =
+    (conditions.type !== "all" ? 1 : 0) +
+    (conditions.min !== "" ? 1 : 0) +
+    (conditions.max !== "" ? 1 : 0);
+  const hasFilters = activeFilterCount > 0;
+  const activeFilterRoom =
+    conditions.type !== "all"
+      ? data.rooms.find((r) => r.id === conditions.type)?.name || conditions.type
+      : "";
+  const featuredPhotos = hotelPhotos(featured);
   return (
     <>
       <div className="search-context">
-        <div className="search-context-main">
-          <Location20Regular />
-          <Text weight="semibold">{conditions.city}</Text>
-          <span className="muted">
-            / {shortDate(conditions.start)} — {shortDate(conditions.end)} ·{" "}
-            {conditions.people} 人 · {conditions.rooms} 间
-          </span>
-        </div>
         <Button
-          icon={<Filter20Regular />}
           appearance="subtle"
-          onClick={() => setFilter(true)}
+          className="search-summary-trigger"
+          aria-label="编辑搜索与住宿日期"
+          onClick={() => setEdit(true)}
         >
-          筛选
+          <span className="search-context-main">
+            <span className="search-pill-city">
+              <Location20Regular />
+              <Text weight="semibold">{conditions.city}</Text>
+            </span>
+            <span className="search-pill-sep" aria-hidden="true" />
+            <span className="search-pill-meta muted">
+              {shortDate(conditions.start)} — {shortDate(conditions.end)} ·{" "}
+              {conditions.people} 人 · {conditions.rooms} 间
+            </span>
+          </span>
         </Button>
+        <div className="search-context-actions">
+          {hasFilters && (
+            <div className="inline">
+              {activeFilterRoom && (
+                <Badge appearance="tint" color="brand">
+                  {activeFilterRoom}
+                </Badge>
+              )}
+              {(conditions.min || conditions.max) && (
+                <Badge appearance="tint" color="brand">
+                  ¥{conditions.min || "0"} – {conditions.max ? `¥${conditions.max}` : "不限"}
+                </Badge>
+              )}
+              <Button
+                size="small"
+                appearance="subtle"
+                onClick={() =>
+                  setConditions({ ...conditions, type: "all", min: "", max: "" })
+                }
+              >
+                清除筛选
+              </Button>
+            </div>
+          )}
+          <Button
+            icon={<Filter20Regular />}
+            appearance={hasFilters ? "outline" : "subtle"}
+            onClick={() => setFilter(true)}
+          >
+            筛选
+            {activeFilterCount > 0 && (
+              <Badge
+                appearance="filled"
+                color="brand"
+                size="small"
+                className="filter-count-badge"
+              >
+                {activeFilterCount}
+              </Badge>
+            )}
+          </Button>
+        </div>
       </div>
-      {featured ? (
+      {connected && searchError && (
+        <Notice intent="error">{searchError}</Notice>
+      )}
+      {connected && liveOffers === null ? (
+        <Spinner label="正在查找可订房型" />
+      ) : featured ? (
         <>
           <section className="hero">
             <div className="hero-intro">
               <Text className="eyebrow" size={200}>
-                一座城市，一段停留
+                城市精选
               </Text>
               <Text as="h1" size={900} weight="semibold" className="hero-title">
                 <span>在{conditions.city}，</span>
-                <span>住一段</span>
-                <span>好时光。</span>
+                <span>选一处</span>
+                <span>舒适下榻。</span>
               </Text>
               <p className="hero-description">
-                从一扇窗、一方庭院开始，
-                <br />
-                找到这次旅途刚好的落脚处。
+                按入住日期实时查看整段可订房量与逐晚价格，透明对比后再预订。
               </p>
               <Button
                 appearance="outline"
@@ -134,48 +274,48 @@ export function Explore() {
             </div>
             <div className="feature">
               <div className="feature-image">
-                <img
-                  src={featured.image}
-                  alt={`${featured.name}，${featured.description}`}
+                <HotelImage
+                  src={featuredPhotos[0]?.url || featured.image}
+                  alt={
+                    featured.description
+                      ? `${featured.name}，${featured.description}`
+                      : featured.name
+                  }
+                  hotelName={featured.name}
+                  district={featured.district}
                   fetchPriority="high"
                 />
+                <span className="feature-photo-index" aria-hidden="true">
+                  01 / {String(hotels.length).padStart(2, "0")}
+                </span>
+                {featuredPhotos.length > 1 && (
+                  <span className="photo-count-pill">
+                    {featuredPhotos.length} 张实景
+                  </span>
+                )}
               </div>
               <div className="hotel-ticket">
                 <div className="ticket-info">
                   <span className="feature-tag">
-                    01 / {String(hotels.length).padStart(2, "0")}　
-                    {featured.district}
+                    {[
+                      `01 / ${String(hotels.length).padStart(2, "0")}`,
+                      featured.district,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </span>
                   <Text as="h2" size={700} weight="semibold">
                     {featured.name}
                   </Text>
-                  <p className="muted">{featured.caption}</p>
+                  {featured.caption && (
+                    <p className="muted">{featured.caption}</p>
+                  )}
                   <div className="ticket-price">
-                    <Price
-                      value={
-                        quote(
-                          data,
-                          featured.id,
-                          offer(featured).id,
-                          conditions,
-                        )[0].price
-                      }
-                    />
+                    <Price value={featuredMinNightPrice} />
                     <span className="muted">起 / 每晚单间</span>
                     <span className="muted">
                       {count} 晚 {conditions.rooms} 间合计{" "}
-                      {money(
-                        total(
-                          quote(
-                            data,
-                            featured.id,
-                            offer(featured).id,
-                            conditions,
-                          ),
-                          conditions.rooms,
-                        ),
-                      )}{" "}
-                      起
+                      {money(featuredOffer!.total)} 起
                     </span>
                   </div>
                 </div>
@@ -186,78 +326,101 @@ export function Explore() {
                   iconPosition="after"
                   onClick={() => go(`/hotel/${featured.id}`)}
                 >
-                  看看房间
+                  查看房型
                 </Button>
               </div>
               <div className="photo-caption">{featured.name} · 房间印象</div>
             </div>
           </section>
-          <section aria-label="其他可订酒店">
-            <div className="hotel-list-head">
-              <Text as="h2" size={500} weight="semibold">
-                {hotels.length > 1
-                  ? "还有这些地方，值得停留"
-                  : "为这次停留找到的房间"}
-              </Text>
-              <div className="inline">
-                <Text size={200} className="muted">
-                  {hotels.length} 家符合当前条件
+          {hotels.length > 1 && (
+            <section aria-label="其他可订酒店">
+              <div className="hotel-list-head">
+                <Text as="h2" size={500} weight="semibold">
+                  更多可订酒店
                 </Text>
-                <Select
-                  aria-label="酒店排序"
-                  value={sort}
-                  onChange={(_, d) => setSort(d.value)}
-                >
-                  <option value="editorial">图文浏览</option>
-                  <option value="price">整段总价从低到高</option>
-                </Select>
+                <div className="inline">
+                  <Text size={200} className="muted">
+                    {hotels.length} 家符合当前条件
+                  </Text>
+                  <Select
+                    aria-label="酒店排序"
+                    value={sort}
+                    onChange={(_, d) => setSort(d.value)}
+                  >
+                    <option value="editorial">图文浏览</option>
+                    <option value="price">整段总价从低到高</option>
+                  </Select>
+                </div>
               </div>
-            </div>
-            <div className="hotel-grid">
-              {hotels.slice(1).map((h, index) => (
-                <article className="hotel-card" key={h.id}>
-                  <img src={h.image} alt={h.description} loading="lazy" />
-                  <div>
-                    <Text className="feature-tag" size={200}>
-                      {String(index + 2).padStart(2, "0")} / {h.district}
-                    </Text>
-                    <Text as="h3" size={500} weight="semibold">
-                      {h.name}
-                    </Text>
-                    <Text className="muted" size={200}>
-                      {h.caption}
-                    </Text>
-                    <p className="muted">
-                      {offer(h).name} · 每间可住 {offer(h).capacity} 人
-                    </p>
-                    <Price
-                      value={total(
-                        quote(data, h.id, offer(h).id, conditions),
-                        conditions.rooms,
-                      )}
-                    />
-                    <Text className="muted" size={200}>
-                      {count} 晚 {conditions.rooms} 间合计起
-                    </Text>
-                    <div>
-                      <Button
-                        appearance="subtle"
-                        icon={<ArrowRight24Regular />}
-                        iconPosition="after"
-                        onClick={() => go(`/hotel/${h.id}`)}
-                      >
-                        查看房型
-                      </Button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
+              <div className="hotel-grid">
+                {hotels.slice(1).map((h, index) => {
+                  const hPhotos = hotelPhotos(h);
+                  const hOffer = bestOffer(h)!;
+                  return (
+                    <article
+                      className="hotel-card"
+                      key={h.id}
+                      onClick={() => go(`/hotel/${h.id}`)}
+                    >
+                      <div className="hotel-card-media">
+                        <HotelImage
+                          src={hPhotos[0]?.url || h.image}
+                          alt={h.description || h.name}
+                          hotelName={h.name}
+                          district={h.district}
+                          loading="lazy"
+                        />
+                        {hPhotos.length > 1 && (
+                          <span className="photo-count-pill">
+                            {hPhotos.length} 张实景
+                          </span>
+                        )}
+                      </div>
+                      <div className="hotel-card-body">
+                        <Text className="feature-tag" size={200}>
+                          {[String(index + 2).padStart(2, "0"), h.district]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </Text>
+                        <Text as="h3" size={500} weight="semibold">
+                          {h.name}
+                        </Text>
+                        {h.caption && (
+                          <Text className="muted" size={200}>
+                            {h.caption}
+                          </Text>
+                        )}
+                        <p className="muted">
+                          {hOffer.room.name} · 每间可住 {hOffer.room.capacity} 人
+                        </p>
+                        <Price value={hOffer.total} />
+                        <Text className="muted" size={200}>
+                          {count} 晚 {conditions.rooms} 间合计起
+                        </Text>
+                        <div>
+                          <Button
+                            appearance="subtle"
+                            icon={<ArrowRight24Regular />}
+                            iconPosition="after"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              go(`/hotel/${h.id}`);
+                            }}
+                          >
+                            查看房型
+                          </Button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
         </>
       ) : (
         <>
-          <Heading title="换一组条件，再找找" eyebrow="探索酒店">
+          <Heading title="未找到匹配酒店" eyebrow="探索酒店">
             没有找到整段可订的房型，当前条件已为你保留。
           </Heading>
           <Empty
@@ -273,14 +436,28 @@ export function Explore() {
         </>
       )}
       <ConditionsDialog
-        key={`edit-${edit}`}
         open={edit}
         onClose={() => setEdit(false)}
         value={conditions}
         onApply={setConditions}
       />
+      {connected && (offerOffset > 0 || liveOffers?.length === 100) && (
+        <div className="button-row space-top">
+          <Button
+            disabled={!offerOffset}
+            onClick={() => setOfferOffset(offerOffset - 100)}
+          >
+            上一页房型
+          </Button>
+          <Button
+            disabled={liveOffers?.length !== 100}
+            onClick={() => setOfferOffset(offerOffset + 100)}
+          >
+            下一页房型
+          </Button>
+        </div>
+      )}
       <ConditionsDialog
-        key={`filter-${filter}`}
         open={filter}
         onClose={() => setFilter(false)}
         value={conditions}
@@ -295,29 +472,90 @@ export function Explore() {
 }
 
 export function HotelPage({ id }: { id: string }) {
-  const { data, conditions, setConditions, go } = useApp();
+  const { data, conditions, setConditions, go, role } = useApp();
   const hotel = data.hotels.find((h) => h.id === id);
-  const matching = hotelRooms(data, id).filter((room) =>
+  const allRooms = hotelRooms(data, id);
+  const matching = allRooms.filter((room) =>
     roomMatches(data, id, room, conditions),
   );
+  const bookable = allRooms.filter((room) =>
+    roomBookable(data, id, room, conditions),
+  );
+  const firstPreferredId = matching[0]?.id || bookable[0]?.id || "";
   const [selected, setSelected] = useState(
-      () => matching[0]?.id || data.rooms[0].id,
+      () => firstPreferredId || allRooms[0]?.id || "",
     ),
     [edit, setEdit] = useState(false);
-  const room = hotelRoom(data, id, selected);
-  const canBook = matching.some((r) => r.id === selected);
+  const firstRoomId = allRooms[0]?.id || "";
+  const hasSelected = allRooms.some((r) => r.id === selected);
+  useEffect(() => {
+    if (!firstRoomId) return;
+    if (!hasSelected) setSelected(firstPreferredId || firstRoomId);
+  }, [hasSelected, firstPreferredId, firstRoomId]);
+  useEffect(() => {
+    const currentRoom = hotelRoom(data, id, selected) || allRooms[0];
+    if (
+      firstPreferredId &&
+      currentRoom &&
+      !roomBookable(data, id, currentRoom, conditions)
+    ) {
+      setSelected(firstPreferredId);
+    }
+  }, [conditions, firstPreferredId]);
   if (!hotel) return <Empty title="未找到酒店" />;
-  const nights = quote(data, id, selected, conditions);
+  const room = hotelRoom(data, id, selected) || allRooms[0];
+  const eyebrowText = [hotel.city, hotel.district].filter(Boolean).join(" / ");
+  if (!room)
+    return (
+      <>
+        <Back
+          to={role === "staff" ? "/staff/hotel" : "/explore"}
+          label={role === "staff" ? "返回酒店资料" : "返回酒店浏览"}
+        />
+        <Heading eyebrow={eyebrowText} title={hotel.name}>
+          {hotel.address}
+        </Heading>
+        <Empty
+          title="该酒店暂未配置可订房型"
+          action={
+            <Button
+              onClick={() =>
+                go(role === "staff" ? "/staff/hotel" : "/explore")
+              }
+            >
+              {role === "staff" ? "返回酒店资料" : "返回酒店浏览"}
+            </Button>
+          }
+        >
+          请选择其他酒店或稍后再试。
+        </Empty>
+      </>
+    );
+  const selectedReason = roomUnavailableReason(data, id, room, conditions);
+  const canBook = !selectedReason;
+  const nights = quote(data, id, room.id, conditions);
+  const hasNights = nights.length > 0 && nights.every((n) => n.price > 0);
   const remaining = Math.min(
     ...days(conditions.start, conditions.end).map((date) =>
-      available(data, id, selected, date),
+      available(data, id, room.id, date),
     ),
   );
+  const photos = hotelPhotos(hotel);
   return (
     <>
-      <Back to="/explore" label="返回酒店浏览" />
+      <Back
+        to={role === "staff" ? "/staff/hotel" : "/explore"}
+        label={role === "staff" ? "返回酒店资料" : "返回酒店浏览"}
+      />
+      {role === "staff" && (
+        <div className="space-bottom">
+          <Notice intent="info">
+            当前以工作人员视角预览顾客端选房页面；修改后的酒店资料与相册已实时同步到此视图。
+          </Notice>
+        </div>
+      )}
       <Heading
-        eyebrow={`${hotel.city} / ${hotel.district}`}
+        eyebrow={eyebrowText}
         title={hotel.name}
         action={
           <Button onClick={() => setEdit(true)} icon={<CalendarLtr24Regular />}>
@@ -327,57 +565,84 @@ export function HotelPage({ id }: { id: string }) {
       >
         {hotel.address}
       </Heading>
-      <div className="detail-gallery">
-        <img src={hotel.image} alt={hotel.description} />
-        <img
-          src="/images/garden-entrance.png"
-          alt="灰砖与木门围合的酒店庭院，演示环境图"
-        />
-      </div>
-      <p className="detail-description">{hotel.description}</p>
+      <HotelGallery
+        photos={photos}
+        hotelName={hotel.name}
+        district={hotel.district}
+      />
+      {hotel.description && (
+        <p className="detail-description">{hotel.description}</p>
+      )}
       <div className="two-columns hotel-selection">
         <section>
           <div className="section-label">
             <Text as="h2" size={600} weight="semibold">
-              选一个喜欢的房间
+              选择房型
             </Text>
             <Text className="muted" size={200}>
               按房型预订
             </Text>
           </div>
           <RadioGroup
-            value={selected}
+            value={room.id}
             onChange={(_, d) => setSelected(d.value)}
             className="room-list"
             aria-label="选择房型"
           >
-            {hotelRooms(data, id).map((r) => {
-              const matches = matching.some((m) => m.id === r.id);
+            {allRooms.map((r) => {
+              const reason = roomUnavailableReason(data, id, r, conditions);
+              const isBookable = !reason;
               const price = quote(data, id, r.id, conditions);
+              const hasPrices =
+                price.length > 0 && price.every((n) => n.price > 0);
+              const minNightPrice = hasPrices
+                ? Math.min(...price.map((n) => n.price))
+                : 0;
+              const hasVariedPrices =
+                hasPrices && price.some((n) => n.price !== minNightPrice);
               return (
                 <div
-                  className={`room-option ${selected === r.id ? "selected" : ""}`}
+                  className={`room-option ${room.id === r.id ? "selected" : ""} ${!isBookable ? "unavailable" : ""}`}
                   key={r.id}
+                  onClick={() => setSelected(r.id)}
                 >
                   <Radio value={r.id} aria-label={r.name} />
                   <div className="room-description">
                     <Text weight="semibold" size={400}>
                       {r.name}
                     </Text>
-                    <p className="muted">
-                      {r.size} m² · {r.bed}
-                    </p>
-                    <p className="muted">
-                      {r.description} · 每间可住 {r.capacity} 人
-                    </p>
+                    <div className="room-specs">
+                      <span className="room-spec-chip">{r.size} m²</span>
+                      <span className="room-spec-chip">{r.bed}</span>
+                      <span className="room-spec-chip">
+                        每间可住 {r.capacity} 人
+                      </span>
+                    </div>
+                    {r.description && <p className="muted">{r.description}</p>}
                   </div>
                   <div className="room-price">
-                    <Price value={price[0]?.price || 0} />
-                    <Text className="muted" size={200}>
-                      {matches
-                        ? `${price.length} 晚合计 ${money(total(price, conditions.rooms))}`
-                        : "当前条件下不可订"}
-                    </Text>
+                    {isBookable && hasPrices ? (
+                      <>
+                        <Price value={minNightPrice} />
+                        <Text className="muted" size={200}>
+                          {hasVariedPrices ? "起 / 晚 · " : ""}
+                          {price.length} 晚合计{" "}
+                          {money(total(price, conditions.rooms))}
+                        </Text>
+                      </>
+                    ) : (
+                      <>
+                        <Badge appearance="tint" color="subtle">
+                          当前不可订
+                        </Badge>
+                        <Text
+                          className="muted room-unavailable-reason"
+                          size={200}
+                        >
+                          {reason || "当前条件下不可订"}
+                        </Text>
+                      </>
+                    )}
                   </div>
                 </div>
               );
@@ -409,11 +674,13 @@ export function HotelPage({ id }: { id: string }) {
         </section>
         <aside className="aside-panel">
           <Text as="h2" size={500} weight="semibold">
-            这次的住宿
+            预订摘要
           </Text>
           <StaySummary conditions={conditions} onEdit={() => setEdit(true)} />
           <Text weight="semibold">{room.name}</Text>
-          <NightQuote nights={nights} rooms={conditions.rooms} />
+          {hasNights && (
+            <NightQuote nights={nights} rooms={conditions.rooms} />
+          )}
           {canBook ? (
             <p className="muted space-top">
               当前住宿区间每晚至少剩余 {remaining} 间。
@@ -421,7 +688,7 @@ export function HotelPage({ id }: { id: string }) {
           ) : (
             <div className="space-top">
               <Notice intent="warning">
-                该房型无法满足当前日期、容量或房量条件，请选择其他房型或修改条件。
+                当前不可订：{selectedReason}。请选择其他房型或修改日期与人数。
               </Notice>
             </div>
           )}
@@ -429,40 +696,51 @@ export function HotelPage({ id }: { id: string }) {
             className="primary-action"
             appearance="primary"
             size="large"
-            disabled={!canBook}
+            disabled={!canBook || role !== "customer"}
             onClick={() => {
-              sessionStorage.setItem(`hotel-room-${id}`, selected);
+              sessionStorage.setItem(`hotel-room-${id}`, room.id);
               go(`/book/${id}`);
             }}
           >
-            填写预订
+            {role !== "customer" ? "预览中（仅顾客可预订）" : "填写预订"}
           </Button>
           <p className="muted space-top">提交时再次核对价格与房量。</p>
         </aside>
       </div>
       <ConditionsDialog
-        key={String(edit)}
         open={edit}
         onClose={() => setEdit(false)}
         value={conditions}
         onApply={setConditions}
+        showCity={false}
       />
       <div className="mobile-booking-bar">
         <div>
-          <Price value={total(nights, conditions.rooms)} />
-          <Text className="muted" size={200}>
-            {nights.length} 晚 · {conditions.rooms} 间合计
-          </Text>
+          {canBook && hasNights ? (
+            <>
+              <Price value={total(nights, conditions.rooms)} />
+              <Text className="muted" size={200}>
+                {nights.length} 晚 · {conditions.rooms} 间合计
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text weight="semibold">当前不可订</Text>
+              <Text className="muted" size={200}>
+                {selectedReason || "请调整房型或条件"}
+              </Text>
+            </>
+          )}
         </div>
         <Button
           appearance="primary"
-          disabled={!canBook}
+          disabled={!canBook || role !== "customer"}
           onClick={() => {
-            sessionStorage.setItem(`hotel-room-${id}`, selected);
+            sessionStorage.setItem(`hotel-room-${id}`, room.id);
             go(`/book/${id}`);
           }}
         >
-          填写预订
+          {role !== "customer" ? "预览中" : "填写预订"}
         </Button>
       </div>
     </>
@@ -470,10 +748,22 @@ export function HotelPage({ id }: { id: string }) {
 }
 
 export function Booking({ id }: { id: string }) {
-  const { data, update, conditions, go, scenario, audit, setScenario } =
-    useApp();
+  const {
+    data,
+    update,
+    conditions,
+    go,
+    scenario,
+    audit,
+    setScenario,
+    connected,
+    command,
+  } = useApp();
   const hotel = data.hotels.find((h) => h.id === id)!;
-  const roomId = sessionStorage.getItem(`hotel-room-${id}`) || "garden",
+  const roomId =
+      sessionStorage.getItem(`hotel-room-${id}`) ||
+      hotelRooms(data, id)[0]?.id ||
+      "garden",
     room = hotelRoom(data, id, roomId);
   const [name, setName] = useState(""),
     [phone, setPhone] = useState(""),
@@ -484,8 +774,81 @@ export function Booking({ id }: { id: string }) {
     [priceDialog, setPriceDialog] = useState(false),
     [delta, setDelta] = useState(0),
     [result, setResult] = useState("");
-  const locked = useRef(false),
-    nights = quote(data, id, roomId, conditions, delta);
+  const locked = useRef(false);
+  const [accepted, setAccepted] = useState<Night[]>([]);
+  const [quoteLoading, setQuoteLoading] = useState(connected);
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
+  const [freshQuote, setFreshQuote] = useState<Night[]>();
+  const storageKey = `hotel-book-operation-${id}`;
+  const [uncertain, setUncertain] = useState(() =>
+    connected ? sessionStorage.getItem(storageKey) || "" : "",
+  );
+  const [retryInput, setRetryInput] =
+    useState<ReturnType<typeof bookingInput>>();
+  const nights = connected
+    ? accepted
+    : quote(data, id, roomId, conditions, delta);
+  const quoteReady = !connected || (!quoteLoading && nights.length > 0);
+  useEffect(() => {
+    if (!connected || !roomId) return;
+    let active = true;
+    setQuoteLoading(true);
+    setAccepted([]);
+    setError("");
+    void api
+      .quote(id, {
+        room: roomId,
+        start: conditions.start,
+        end: conditions.end,
+        people: conditions.people,
+        rooms: conditions.rooms,
+      })
+      .then((value) => {
+        if (active) setAccepted(value.nights);
+      })
+      .catch((cause) => {
+        if (active) setError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (active) setQuoteLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [connected, conditions, id, roomId, quoteAttempt]);
+  const clearOperation = () => {
+    sessionStorage.removeItem(storageKey);
+    setUncertain("");
+    setRetryInput(undefined);
+  };
+  const openResult = (orderId?: string) => {
+    if (orderId) go(`/order/${orderId}`);
+  };
+  const checkResult = async () => {
+    if (!uncertain || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    try {
+      const value = await api.operation(uncertain);
+      clearOperation();
+      if (value.problem) {
+        if (value.problem.nights) {
+          setFreshQuote(value.problem.nights);
+          setPriceDialog(true);
+        }
+        setError(value.problem.message);
+      } else openResult(value.id);
+    } catch (cause) {
+      setError(
+        cause instanceof ApiError && cause.status === 404
+          ? "还没有查到处理结果。可以稍后再查回，或在输入相同的情况下重试同一提交。"
+          : errorMessage(cause),
+      );
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  };
   if (!hotel || !room) return <Empty title="预订信息不存在" />;
   const nameError = attempted && !name.trim() ? "请填写联系姓名。" : "",
     phoneError =
@@ -509,6 +872,55 @@ export function Booking({ id }: { id: string }) {
     }
     if (conditions.people > room.capacity * conditions.rooms) {
       setError("入住人数超过该房型容量，请返回修改人数或间数。");
+      return;
+    }
+    if (connected) {
+      if (!nights.length && !retryInput) {
+        setError("当前没有可确认的逐晚报价，请返回选房并重新查询。");
+        return;
+      }
+      locked.current = true;
+      setBusy(true);
+      const key = uncertain || operationKey();
+      const input =
+        retryInput || bookingInput(conditions, roomId, name, phone, nights);
+      sessionStorage.setItem(storageKey, key);
+      try {
+        const value = await command({
+          action: "book",
+          key,
+          hotel: id,
+          booking: input,
+        });
+        clearOperation();
+        openResult(value.id);
+      } catch (cause) {
+        if (
+          cause instanceof ApiError &&
+          cause.status < 500 &&
+          cause.status !== 401
+        ) {
+          clearOperation();
+          if (cause.code === "price_changed" && cause.nights) {
+            setFreshQuote(cause.nights);
+            setPriceDialog(true);
+          }
+          setError(
+            cause.order
+              ? `${cause.message}（${cause.order}）`
+              : cause.date
+                ? `${shortDate(cause.date)}不可订。请调整日期或房型。`
+                : cause.message,
+          );
+        } else {
+          setUncertain(key);
+          setRetryInput(input);
+          setError("暂时未收到预订结果。请查回本次提交，或重试同一请求。");
+        }
+      } finally {
+        locked.current = false;
+        setBusy(false);
+      }
       return;
     }
     const duplicate = data.orders.find(
@@ -586,27 +998,52 @@ export function Booking({ id }: { id: string }) {
     setScenario("normal");
     go(`/order/${orderId}`);
   };
+  const updatedQuote = connected
+    ? freshQuote || []
+    : quote(data, id, roomId, conditions, 3000);
+  const changedDates = new Set(
+    updatedQuote
+      .filter((n, idx) => nights[idx]?.price !== n.price)
+      .map((n) => n.date),
+  );
+  const bookingCover = hotelPhotos(hotel)[0]?.url || hotel.image;
   return (
     <>
       <Back to={`/hotel/${id}`} label="返回房型选择" />
-      <div className="booking-steps">
-        <span>01 选择房型</span>
-        <span>→</span>
-        <strong>02 核对并提交</strong>
-        <span>→</span>
-        <span>03 酒店确认</span>
-      </div>
-      <Heading title="把这段停留，安排好" eyebrow="填写预订">
+      <ol className="booking-steps" aria-label="预订步骤">
+        <li className="step done">
+          <span className="step-dot" aria-hidden="true">
+            <Checkmark16Regular />
+          </span>
+          <span>01 选择房型</span>
+        </li>
+        <li className="step-line done" aria-hidden="true" />
+        <li className="step active" aria-current="step">
+          <span className="step-dot" aria-hidden="true">
+            2
+          </span>
+          <strong>02 核对并提交</strong>
+        </li>
+        <li className="step-line" aria-hidden="true" />
+        <li className="step">
+          <span className="step-dot" aria-hidden="true">
+            3
+          </span>
+          <span>03 酒店确认</span>
+        </li>
+      </ol>
+      <Heading title="确认预订信息" eyebrow={`${hotel.name} · ${room.name}`}>
         核对住宿信息与逐晚报价，提交后由酒店在 15 分钟内确认。
       </Heading>
       <div className="two-columns">
         <form
+          className="stack"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <section className="form-section">
+          <section className="form-section surface-card">
             <Text as="h2" size={500} weight="semibold">
               入住信息
             </Text>
@@ -616,9 +1053,9 @@ export function Booking({ id }: { id: string }) {
               {room.bed} · 每间可住 {room.capacity} 人 · {conditions.rooms} 间
             </p>
           </section>
-          <section className="form-section">
+          <section className="form-section surface-card">
             <Text as="h2" size={500} weight="semibold">
-              方便酒店联系你
+              入住联系人
             </Text>
             <div className="form-grid">
               <Field
@@ -644,7 +1081,9 @@ export function Booking({ id }: { id: string }) {
                   type="tel"
                   inputMode="tel"
                   value={phone}
-                  onChange={(_, d) => setPhone(d.value)}
+                  onChange={(_, d) =>
+                    setPhone(normalizeDigits(d.value).replace(/\s+/g, ""))
+                  }
                   autoComplete="tel-national"
                   maxLength={11}
                 />
@@ -654,103 +1093,161 @@ export function Booking({ id }: { id: string }) {
               联系信息用于本订单的确认和履约。手机号仅作格式校验。
             </p>
           </section>
-          <section className="form-section">
+          <section className="form-section surface-card">
             <Text as="h2" size={500} weight="semibold">
-              提交前，再看一眼
+              核对报价并提交
             </Text>
-            <NightQuote nights={nights} rooms={conditions.rooms} />
-            <Checkbox
-              checked={consent}
-              onChange={(_, d) => setConsent(Boolean(d.checked))}
-              label={`我已核对入住信息、逐晚价格及整段总额 ${money(total(nights, conditions.rooms))}`}
-            />
-            {attempted && !consent && (
-              <Text role="alert" className="muted">
-                请先核对并同意当前报价。
-              </Text>
-            )}
-            {error && (
-              <div className="space-top">
-                <Notice intent="error">{error}</Notice>
-              </div>
-            )}
-            {result ? (
-              <div className="stack space-top">
+            <div className="mobile-quote-only">
+              {connected && quoteLoading ? (
+                <Spinner size="small" label="正在获取实时逐晚报价…" />
+              ) : connected && !nights.length ? (
                 <Notice intent="warning">
-                  提交结果暂未显示，请查回本次操作结果。重复点击不会再建一单。
+                  暂无有效逐晚报价，请返回房型页重新选择或重试获取。
                 </Notice>
-                <Button
-                  appearance="primary"
-                  onClick={() => {
-                    setScenario("normal");
-                    go(`/order/${result}`);
-                  }}
-                >
-                  查回预订结果
-                </Button>
-              </div>
-            ) : (
-              <Button
-                type="submit"
-                appearance="primary"
-                size="large"
-                className="space-top"
-                disabled={busy}
-                icon={busy ? <Spinner size="tiny" /> : undefined}
-              >
-                {busy ? "正在核对并提交…" : "确认报价并提交预订"}
-              </Button>
-            )}
+              ) : (
+                <NightQuote nights={nights} rooms={conditions.rooms} />
+              )}
+            </div>
+            <div className="booking-submit-box">
+              <Checkbox
+                checked={consent}
+                disabled={!quoteReady}
+                onChange={(_, d) => setConsent(Boolean(d.checked))}
+                label={
+                  connected && quoteLoading
+                    ? "正在核对实时逐晚报价…"
+                    : quoteReady
+                      ? `我已核对入住信息、逐晚价格及整段总额 ${money(total(nights, conditions.rooms))}`
+                      : "当前暂无有效报价，请返回调整日期或房型"
+                }
+              />
+              {attempted && !consent && (
+                <Text role="alert" size={200} className="field-inline-error">
+                  请先核对并同意当前报价。
+                </Text>
+              )}
+              {error && <Notice intent="error">{error}</Notice>}
+              {connected && !quoteLoading && !nights.length && (
+                <div>
+                  <Button
+                    size="small"
+                    onClick={() => setQuoteAttempt((n) => n + 1)}
+                  >
+                    重新获取报价
+                  </Button>
+                </div>
+              )}
+              {connected && uncertain && (
+                <div>
+                  <Button disabled={busy} onClick={() => void checkResult()}>
+                    查回预订结果
+                  </Button>
+                </div>
+              )}
+              {result ? (
+                <div className="stack">
+                  <Notice intent="warning">
+                    提交结果暂未显示，请查回本次操作结果。重复点击不会再建一单。
+                  </Notice>
+                  <div>
+                    <Button
+                      appearance="primary"
+                      onClick={() => {
+                        setScenario("normal");
+                        go(`/order/${result}`);
+                      }}
+                    >
+                      查回预订结果
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <Button
+                    type="submit"
+                    appearance="primary"
+                    size="large"
+                    disabled={busy || (!quoteReady && !uncertain)}
+                    icon={busy ? <Spinner size="tiny" /> : undefined}
+                  >
+                    {busy
+                      ? "正在核对并提交…"
+                      : uncertain
+                        ? "重试同一提交"
+                        : "确认报价并提交预订"}
+                  </Button>
+                </div>
+              )}
+            </div>
             <p className="muted space-top">
               提交成功后为“待确认”；到期未确认会释放预占。此流程不包含线上支付。
             </p>
           </section>
         </form>
         <aside className="aside-panel">
-          <img
-            src={hotel.image}
+          <HotelImage
+            src={bookingCover}
             className="booking-photo"
             alt={`${hotel.name}房间示意`}
+            hotelName={hotel.name}
+            district={hotel.district}
           />
           <Text as="h2" size={600} weight="semibold">
             {hotel.name}
           </Text>
           <p className="muted space-top">
-            {hotel.district} · {room.name}
+            {[hotel.district, room.name].filter(Boolean).join(" · ")}
           </p>
           <StaySummary conditions={conditions} />
-          <NightQuote nights={nights} rooms={conditions.rooms} compact />
+          {connected && quoteLoading ? (
+            <Spinner size="small" label="正在获取实时逐晚报价…" />
+          ) : connected && !nights.length ? (
+            <Notice intent="warning">
+              当前无可确认的逐晚报价，请返回房型页重新查询。
+            </Notice>
+          ) : (
+            <NightQuote nights={nights} rooms={conditions.rooms} compact />
+          )}
           <p className="muted space-top">
             人民币 · 每晚单间价 × 间数，无其他附加费用。
           </p>
         </aside>
       </div>
       <ConfirmDialog
+        wide
         open={priceDialog}
         title="价格有更新，请重新核对"
         confirm="使用新报价，继续核对"
         onClose={() => setPriceDialog(false)}
         onConfirm={() => {
-          setDelta(3000);
+          if (connected && freshQuote) setAccepted(freshQuote);
+          else setDelta(3000);
           setConsent(false);
           setPriceDialog(false);
           setError("报价已更新，请核对新价格并重新勾选同意后提交。");
         }}
       >
         <p className="muted">
-          本次尚未创建订单，也未占房。最后一晚的每晚单间价增加 30 元。
+          {connected
+            ? "本次尚未创建订单，也未占房。请比较更新前后的价格。"
+            : "本次尚未创建订单，也未占房。最后一晚的每晚单间价增加 30 元。"}
         </p>
         <div className="compare-grid space-top">
-          <NightQuote
-            label="上次报价"
-            nights={nights}
-            rooms={conditions.rooms}
-          />
-          <NightQuote
-            label="当前报价"
-            nights={quote(data, id, roomId, conditions, 3000)}
-            rooms={conditions.rooms}
-          />
+          <div className="compare-panel">
+            <NightQuote
+              label="上次报价"
+              nights={nights}
+              rooms={conditions.rooms}
+            />
+          </div>
+          <div className="compare-panel new">
+            <NightQuote
+              label="当前报价"
+              nights={updatedQuote}
+              rooms={conditions.rooms}
+              changedDates={changedDates}
+            />
+          </div>
         </div>
       </ConfirmDialog>
     </>
@@ -758,41 +1255,97 @@ export function Booking({ id }: { id: string }) {
 }
 
 export function Orders() {
-  const { data, go } = useApp();
+  const { data, go, connected } = useApp();
   const [hotel, setHotel] = useState("all"),
     [state, setState] = useState("all"),
+    [search, setSearch] = useState(""),
     [start, setStart] = useState(""),
     [end, setEnd] = useState("");
-  const orders = data.orders
-    .filter(
-      (o) =>
-        o.owner === "me" &&
-        (hotel === "all" || o.hotel === hotel) &&
-        (state === "all" || o.status === state) &&
-        (!start || o.start >= start) &&
-        (!end || o.start < end),
-    )
-    .sort((a, b) => b.created - a.created || a.id.localeCompare(b.id));
-  return (
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [serverOrders, setServerOrders] = useState<Order[]>([]);
+  const [listError, setListError] = useState("");
+  useEffect(() => {
+    setOffset(0);
+  }, [hotel, state, search, start, end]);
+  useEffect(() => {
+    if (!connected) return;
+    let active = true;
+    void api
+      .orders({
+        hotel: hotel === "all" ? "" : hotel,
+        status: state === "all" ? "" : state,
+        search: search.trim(),
+        start,
+        end,
+        limit: 20,
+        offset,
+      })
+      .then((orders) => {
+        if (active) {
+          setServerOrders(orders);
+          setListError("");
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setListError(errorMessage(error));
+          setServerOrders([]);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [connected, hotel, state, search, start, end, offset, data.orders]);
+  const orders = connected
+    ? serverOrders
+    : data.orders
+        .filter(
+          (o) =>
+            o.owner === "me" &&
+            (hotel === "all" || o.hotel === hotel) &&
+            (state === "all" || o.status === state) &&
+            (!search.trim() ||
+              o.id.toLowerCase().includes(search.trim().toLowerCase())) &&
+            (!start || o.start >= start) &&
+            (!end || o.start < end),
+        )
+        .sort((a, b) => b.created - a.created || a.id.localeCompare(b.id));
+  const activeFilterCount =
+    (hotel !== "all" ? 1 : 0) +
+    (state !== "all" ? 1 : 0) +
+    (search.trim() !== "" ? 1 : 0) +
+    (start !== "" ? 1 : 0) +
+    (end !== "" ? 1 : 0);
+  const hasFilters = activeFilterCount > 0;
+  const resetFilters = () => {
+    setHotel("all");
+    setState("all");
+    setSearch("");
+    setStart("");
+    setEnd("");
+  };
+  const renderFilterFields = (includeStatus: boolean) => (
     <>
-      <Heading
-        eyebrow="我的住宿"
-        title="每一次停留，都在这里"
-        action={<Button onClick={() => go("/explore")}>继续探索酒店</Button>}
-      >
-        查看酒店确认、住宿安排与订单处理进度。
-      </Heading>
-      <div className="filter-bar">
-        <Field label="酒店">
-          <Select value={hotel} onChange={(_, d) => setHotel(d.value)}>
-            <option value="all">全部酒店</option>
-            {data.hotels.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+      <Field label="查找订单编号">
+        <Input
+          value={search}
+          input={{ autoCapitalize: "none", autoCorrect: "off", spellCheck: false }}
+          onChange={(_, d) => setSearch(d.value)}
+          placeholder="输入订单编号"
+        />
+      </Field>
+      <Field label="酒店">
+        <Select value={hotel} onChange={(_, d) => setHotel(d.value)}>
+          <option value="all">全部酒店</option>
+          {data.hotels.map((h) => (
+            <option key={h.id} value={h.id}>
+              {h.name}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {includeStatus && (
         <Field label="订单状态">
           <Select value={state} onChange={(_, d) => setState(d.value)}>
             <option value="all">全部状态</option>
@@ -801,17 +1354,122 @@ export function Orders() {
             ))}
           </Select>
         </Field>
-        <Field label="入住日起">
-          <Input
-            type="date"
-            value={start}
-            onChange={(_, d) => setStart(d.value)}
-          />
-        </Field>
-        <Field label="入住日止（不含）">
-          <Input type="date" value={end} onChange={(_, d) => setEnd(d.value)} />
-        </Field>
+      )}
+      <Field label="入住日起">
+        <FluentDatePicker
+          clearable
+          value={start}
+          rangeStart={isValidIsoDate(start) ? start : undefined}
+          rangeEnd={isValidIsoDate(end) ? end : undefined}
+          onChange={(next) => {
+            setStart(next);
+            if (next && end && end <= next) setEnd(addDays(next, 1));
+          }}
+        />
+      </Field>
+      <Field label="入住日止（不含）">
+        <FluentDatePicker
+          clearable
+          value={end}
+          minDate={isValidIsoDate(start) ? addDays(start, 1) : undefined}
+          rangeStart={isValidIsoDate(start) ? start : undefined}
+          rangeEnd={isValidIsoDate(end) ? end : undefined}
+          onChange={setEnd}
+        />
+      </Field>
+    </>
+  );
+  return (
+    <>
+      <Heading
+        eyebrow="顾客中心"
+        title="我的订单"
+        action={<Button onClick={() => go("/explore")}>继续探索酒店</Button>}
+      >
+        查看酒店确认、住宿安排与订单处理进度。
+      </Heading>
+      <div className="quick-filter-bar" role="group" aria-label="快捷状态筛选">
+        {(
+          [["all", "全部订单"], ...statuses.map((s) => [s, s] as const)] as const
+        ).map(([val, label]) => (
+          <Button
+            key={val}
+            size="small"
+            appearance={state === val ? "primary" : "subtle"}
+            onClick={() => setState(val)}
+          >
+            {label}
+          </Button>
+        ))}
       </div>
+      <div className="mobile-orders-bar">
+        <Text size={200} className="muted">
+          {hasFilters ? `已筛选 ${activeFilterCount} 项条件` : `共 ${orders.length} 笔订单`}
+        </Text>
+        <div className="inline">
+          {hasFilters && (
+            <Button size="small" appearance="subtle" onClick={resetFilters}>
+              重置
+            </Button>
+          )}
+          <Button
+            size="small"
+            appearance={hasFilters ? "outline" : "secondary"}
+            icon={<Filter20Regular />}
+            onClick={() => setFilterOpen(true)}
+          >
+            筛选
+            {activeFilterCount > 0 && (
+              <Badge
+                appearance="filled"
+                color="brand"
+                size="small"
+                className="filter-count-badge"
+              >
+                {activeFilterCount}
+              </Badge>
+            )}
+          </Button>
+        </div>
+      </div>
+      <div className="filter-bar orders-filter-bar">
+        {renderFilterFields(false)}
+        {hasFilters && (
+          <Button appearance="subtle" onClick={resetFilters}>
+            重置筛选
+          </Button>
+        )}
+      </div>
+      <OverlayDrawer
+        open={filterOpen}
+        position="bottom"
+        className="mobile-filter-drawer"
+        onOpenChange={(_, d) => setFilterOpen(d.open)}
+      >
+        <DrawerHeader>
+          <DrawerHeaderTitle
+            action={
+              <Button
+                appearance="subtle"
+                icon={<Dismiss20Regular />}
+                aria-label="关闭订单筛选"
+                onClick={() => setFilterOpen(false)}
+              />
+            }
+          >
+            筛选我的订单
+          </DrawerHeaderTitle>
+        </DrawerHeader>
+        <DrawerBody className="stack">{renderFilterFields(true)}</DrawerBody>
+        <DrawerFooter className="mobile-filter-drawer-actions">
+          {hasFilters && (
+            <Button onClick={resetFilters}>重置筛选</Button>
+          )}
+          <Button appearance="primary" onClick={() => setFilterOpen(false)}>
+            查看订单 ({orders.length})
+          </Button>
+        </DrawerFooter>
+      </OverlayDrawer>
       {orders.length ? (
         <div className="order-list">
           {orders.map((order) => {
@@ -819,7 +1477,12 @@ export function Orders() {
               r = hotelRoom(data, order.hotel, order.room);
             return (
               <article className="order-card" key={order.id}>
-                <img src={h.image} alt={`${h.name}房间示意`} />
+                <HotelImage
+                  src={hotelPhotos(h)[0]?.url || h.image}
+                  alt={`${h.name}房间示意`}
+                  hotelName={h.name}
+                  district={h.district}
+                />
                 <div className="order-main">
                   <div className="order-title">
                     <Text size={500} weight="semibold">
@@ -862,48 +1525,105 @@ export function Orders() {
       ) : (
         <Empty
           title="没有符合条件的订单"
-          action={
-            <Button
-              onClick={() => {
-                setHotel("all");
-                setState("all");
-                setStart("");
-                setEnd("");
-              }}
-            >
-              清除筛选
-            </Button>
-          }
+          action={<Button onClick={resetFilters}>清除筛选</Button>}
         >
           调整筛选条件，或去探索新的住宿。
         </Empty>
+      )}
+      {listError && <Notice intent="error">{listError}</Notice>}
+      {connected && (offset > 0 || orders.length === 20) && (
+        <div className="button-row space-top">
+          <Button disabled={!offset} onClick={() => setOffset(offset - 20)}>
+            上一页
+          </Button>
+          <Button
+            disabled={orders.length !== 20}
+            onClick={() => setOffset(offset + 20)}
+          >
+            下一页
+          </Button>
+        </div>
       )}
     </>
   );
 }
 
+function useOrderDetail(id: string) {
+  const { data, connected } = useApp();
+  const summary = data.orders.find((o) => o.id === id);
+  const [detail, setDetail] = useState<Order>();
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!connected) return;
+    let active = true;
+    void api
+      .order(id)
+      .then((order) => {
+        if (active) {
+          setDetail(order);
+          setError("");
+        }
+      })
+      .catch((cause) => {
+        if (active) {
+          setDetail(undefined);
+          setError(errorMessage(cause));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    id,
+    connected,
+    summary?.status,
+    summary?.version,
+    summary?.incident,
+    revision,
+  ]);
+  return {
+    order: connected
+      ? detail?.id === id
+        ? detail
+        : undefined
+      : summary?.owner === "me"
+        ? summary
+        : undefined,
+    error,
+    reload: () => setRevision((v) => v + 1),
+  };
+}
+
 export function OrderDetail({ id }: { id: string }) {
-  const { data, update, go, audit } = useApp();
-  const order = data.orders.find((o) => o.id === id && o.owner === "me");
+  const { data, update, go, audit, connected, command, notify } = useApp();
+  const { order, error, reload } = useOrderDetail(id);
+  const cancelKey = useRef({ note: "", key: "" });
   const [cancel, setCancel] = useState(false),
-    [reason, setReason] = useState("");
+    [reason, setReason] = useState(""),
+    [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (order?.status !== "待确认") return;
+    const timer = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, [order?.status]);
+  if (connected && !order && !error) return <Spinner label="正在读取订单" />;
   if (!order)
     return (
       <Empty
         title="没有可查看的订单"
         action={<Button onClick={() => go("/orders")}>返回我的订单</Button>}
       >
-        请从自己的订单列表进入。
+        {error || "请从自己的订单列表进入。"}
       </Empty>
     );
   const hotel = data.hotels.find((h) => h.id === order.hotel)!,
     room = hotelRoom(data, order.hotel, order.room);
   const incident = data.incidents.find((i) => i.id === order.incident),
     item = incident?.items.find((i) => i.order === order.id);
-  const remaining = Math.max(
-    0,
-    Math.ceil((order.deadline - Date.now()) / 60000),
-  );
+  const remaining = Math.max(0, Math.ceil((order.deadline - now) / 60000));
+  const contactAvailable =
+    !order.terminalAt || now < order.terminalAt + 7 * 86400000;
   return (
     <>
       <Back to="/orders" label="返回我的订单" />
@@ -938,11 +1658,12 @@ export function OrderDetail({ id }: { id: string }) {
       )}
       <div className="two-columns space-top">
         <section>
-          <img
-            className="booking-photo"
-            style={{ height: 240 }}
-            src={hotel.image}
-            alt={hotel.description}
+          <HotelImage
+            className="booking-photo order-detail-photo"
+            src={hotelPhotos(hotel)[0]?.url || hotel.image}
+            alt={hotel.description || hotel.name}
+            hotelName={hotel.name}
+            district={hotel.district}
           />
           <div className="facts">
             <div className="fact">
@@ -960,13 +1681,17 @@ export function OrderDetail({ id }: { id: string }) {
             <div className="fact">
               <span className="fact-label">联系姓名</span>
               <div className="fact-value">
-                {order.name || "联系信息已到期清理"}
+                {contactAvailable && order.name
+                  ? order.name
+                  : "联系信息已到期清理"}
               </div>
             </div>
             <div className="fact">
               <span className="fact-label">联系电话</span>
               <div className="fact-value">
-                {order.phone || `仅保留尾号 ${order.phoneTail || "—"}`}
+                {contactAvailable && order.phone
+                  ? order.phone
+                  : `仅保留尾号 ${order.phoneTail || "—"}`}
               </div>
             </div>
             <div className="fact">
@@ -985,7 +1710,7 @@ export function OrderDetail({ id }: { id: string }) {
             <ol className="timeline">
               {[...order.history].reverse().map((event, i) => (
                 <li key={i}>
-                  <time>{event.time}</time>
+                  <time>{formatDisplayTime(event.time)}</time>
                   <p>{event.text}</p>
                 </li>
               ))}
@@ -1002,9 +1727,7 @@ export function OrderDetail({ id }: { id: string }) {
             {order.nights.map((n) => (
               <div className="section-label" key={n.date}>
                 <span>{shortDate(n.date)}</span>
-                <Badge appearance="outline" color="subtle">
-                  {nightState(order, n.date)}
-                </Badge>
+                <NightStateBadge state={nightState(order, n.date)} />
               </div>
             ))}
           </div>
@@ -1025,7 +1748,8 @@ export function OrderDetail({ id }: { id: string }) {
             )}
             <Button
               onClick={() => {
-                update((current) => ({ ...current }));
+                if (connected) reload();
+                else update((current) => ({ ...current }));
               }}
             >
               查回最新状态
@@ -1034,11 +1758,31 @@ export function OrderDetail({ id }: { id: string }) {
         </aside>
       </div>
       <ConfirmDialog
+        danger
         open={cancel}
         title="取消这次预订？"
         confirm="确认取消预订"
         onClose={() => setCancel(false)}
-        onConfirm={() => {
+        onConfirm={async () => {
+          if (connected) {
+            if (!cancelKey.current.key || cancelKey.current.note !== reason) {
+              cancelKey.current = { note: reason, key: operationKey() };
+            }
+            try {
+              await command({
+                action: "cancel",
+                id,
+                note: reason,
+                key: cancelKey.current.key,
+              });
+              setCancel(false);
+              reload();
+            } catch (cause) {
+              notify(errorMessage(cause), "error");
+              reload();
+            }
+            return;
+          }
           update((current) => ({
             ...current,
             orders: current.orders.map((o) =>
@@ -1079,8 +1823,14 @@ export function OrderDetail({ id }: { id: string }) {
 }
 
 export function ModifyOrder({ id }: { id: string }) {
-  const { data, update, audit, go } = useApp();
-  const order = data.orders.find((o) => o.id === id && o.owner === "me");
+  const { connected } = useApp();
+  const { order, error } = useOrderDetail(id);
+  if (connected && !order && !error) return <Spinner label="正在读取订单" />;
+  return <ModifyForm key={id} id={id} order={order} />;
+}
+
+function ModifyForm({ id, order }: { id: string; order?: Order }) {
+  const { data, update, audit, go, connected, command } = useApp();
   const hotel = data.hotels.find((h) => h.id === order?.hotel);
   const [draft, setDraft] = useState<Conditions>(() =>
     order
@@ -1101,6 +1851,65 @@ export function ModifyOrder({ id }: { id: string }) {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const expectedVersion = useRef(order?.version);
+  const attempt = useRef({ fingerprint: "", key: "" });
+  const [liveQuote, setLiveQuote] = useState<Night[]>();
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [priceDialog, setPriceDialog] = useState(false);
+  const [staleQuote, setStaleQuote] = useState<Night[]>([]);
+  const [freshQuote, setFreshQuote] = useState<Night[]>([]);
+  const changed = Boolean(
+    order &&
+    (draft.start !== order.start ||
+      draft.end !== order.end ||
+      draft.rooms !== order.rooms ||
+      roomId !== order.room),
+  );
+  useEffect(() => {
+    if (!connected || !hotel || !order) return;
+    if (!changed) {
+      setQuoteLoading(false);
+      setLiveQuote(undefined);
+      return;
+    }
+    let active = true;
+    setQuoteLoading(true);
+    setLiveQuote(undefined);
+    setError("");
+    void api
+      .quote(
+        hotel.id,
+        {
+          room: roomId,
+          start: draft.start,
+          end: draft.end,
+          people: draft.people,
+          rooms: draft.rooms,
+        },
+        id,
+      )
+      .then((value) => {
+        if (active) setLiveQuote(value.nights);
+      })
+      .catch((cause) => {
+        if (active) setError(errorMessage(cause));
+      })
+      .finally(() => {
+        if (active) setQuoteLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    connected,
+    changed,
+    hotel?.id,
+    id,
+    draft.start,
+    draft.end,
+    draft.rooms,
+    draft.people,
+    roomId,
+  ]);
   useEffect(
     () => setConsent(false),
     [draft.start, draft.end, draft.rooms, roomId],
@@ -1120,7 +1929,26 @@ export function ModifyOrder({ id }: { id: string }) {
     draft.end !== order.end ||
     draft.rooms !== order.rooms ||
     roomId !== order.room;
-  const nights = reprice ? quote(data, hotel.id, roomId, draft) : order.nights;
+  const hasChanges =
+    reprice ||
+    draft.people !== order.people ||
+    name.trim() !== (order.name || "").trim() ||
+    phone !== (order.phone || "");
+  const pastStart = draft.start < TODAY;
+  const nights = reprice
+    ? connected
+      ? liveQuote || []
+      : quote(data, hotel.id, roomId, draft)
+    : order.nights;
+  const newQuoteReady = !reprice || !connected || (!quoteLoading && nights.length > 0);
+  const changedDates = new Set(
+    freshQuote
+      .filter(
+        (n, idx) =>
+          staleQuote[idx]?.date !== n.date || staleQuote[idx]?.price !== n.price,
+      )
+      .map((n) => n.date),
+  );
   const save = async () => {
     if (busy) return;
     setError("");
@@ -1149,6 +1977,45 @@ export function ModifyOrder({ id }: { id: string }) {
     }
     if (order.version !== expectedVersion.current) {
       setError("订单已有更新，请返回订单详情查回最新版本后再修改。");
+      return;
+    }
+    if (connected) {
+      if (reprice && !nights.length) {
+        setError("当前无可确认的新方案报价，原订单仍有效。");
+        return;
+      }
+      const booking = {
+        ...bookingInput(draft, roomId, name, phone, nights),
+        version: expectedVersion.current,
+      };
+      const fingerprint = JSON.stringify(booking);
+      if (attempt.current.fingerprint !== fingerprint)
+        attempt.current = { fingerprint, key: operationKey() };
+      setBusy(true);
+      try {
+        await command({
+          action: "revise",
+          id,
+          booking,
+          key: attempt.current.key,
+        });
+        go(`/order/${id}`);
+      } catch (cause) {
+        if (
+          cause instanceof ApiError &&
+          cause.code === "price_changed" &&
+          cause.nights
+        ) {
+          setStaleQuote(nights);
+          setFreshQuote(cause.nights);
+          setPriceDialog(true);
+          setError(errorMessage(cause));
+        } else {
+          setError(errorMessage(cause));
+        }
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     if (reprice && !roomMatches(data, hotel.id, room, draft, order.id)) {
@@ -1223,7 +2090,7 @@ export function ModifyOrder({ id }: { id: string }) {
   return (
     <>
       <Back to={`/order/${id}`} label="返回原订单" />
-      <Heading eyebrow={`${hotel.name} · ${id}`} title="把住宿，调整得更合适">
+      <Heading eyebrow={`${hotel.name} · ${id}`} title="修改订单">
         在同一家酒店内修改日期、房型或人数。新方案成功前，原订单持续有效。
       </Heading>
       <Notice>
@@ -1235,7 +2102,7 @@ export function ModifyOrder({ id }: { id: string }) {
             <Text as="h2" size={500} weight="semibold">
               新的住宿安排
             </Text>
-            <ConditionFields value={draft} onChange={setDraft} />
+            <ConditionFields value={draft} onChange={setDraft} showCity={false} />
             <Field label="新房型" className="space-top">
               <Select value={roomId} onChange={(_, d) => setRoomId(d.value)}>
                 {hotelRooms(data, hotel.id)
@@ -1260,7 +2127,9 @@ export function ModifyOrder({ id }: { id: string }) {
                 <Input
                   type="tel"
                   value={phone}
-                  onChange={(_, d) => setPhone(d.value)}
+                  onChange={(_, d) =>
+                    setPhone(normalizeDigits(d.value).replace(/\s+/g, ""))
+                  }
                 />
               </Field>
             </div>
@@ -1296,17 +2165,29 @@ export function ModifyOrder({ id }: { id: string }) {
                 {room.name}
               </Text>
               <StaySummary conditions={draft} />
-              <NightQuote
-                nights={nights}
-                rooms={draft.rooms}
-                label={reprice ? "新逐晚报价" : "保留原逐晚报价"}
-              />
+              {reprice && connected && quoteLoading ? (
+                <div className="space-top">
+                  <Spinner size="small" label="正在核对新方案实时报价…" />
+                </div>
+              ) : reprice && connected && !nights.length ? (
+                <div className="space-top">
+                  <Notice intent="warning">
+                    当前新方案暂不可订，无法生成报价；原订单持续有效。
+                  </Notice>
+                </div>
+              ) : (
+                <NightQuote
+                  nights={nights}
+                  rooms={draft.rooms}
+                  label={reprice ? "新逐晚报价" : "保留原逐晚报价"}
+                />
+              )}
             </div>
           </div>
         </section>
         <aside className="aside-panel">
           <Text as="h2" size={500} weight="semibold">
-            核对这次调整
+            改订费用对比
           </Text>
           <div className="quote-total">
             <span>原报价</span>
@@ -1314,7 +2195,13 @@ export function ModifyOrder({ id }: { id: string }) {
           </div>
           <div className="quote-total">
             <span>新报价</span>
-            <Price value={total(nights, draft.rooms)} />
+            {reprice && connected && quoteLoading ? (
+              <Text className="muted">核对中…</Text>
+            ) : reprice && connected && !nights.length ? (
+              <Text className="muted">当前不可订</Text>
+            ) : (
+              <Price value={total(nights, draft.rooms)} />
+            )}
           </div>
           <p className="muted space-top">
             {reprice
@@ -1324,9 +2211,17 @@ export function ModifyOrder({ id }: { id: string }) {
           {reprice && (
             <Checkbox
               checked={consent}
+              disabled={!newQuoteReady}
               onChange={(_, d) => setConsent(Boolean(d.checked))}
               label="我已核对并同意新方案的逐晚报价与总额"
             />
+          )}
+          {reprice && pastStart && (
+            <div className="space-top">
+              <Notice intent="warning">
+                原入住日期已早于今天，调整日期、房型或间数时请先选择今天或之后的入住日期。
+              </Notice>
+            </div>
           )}
           {error && (
             <div className="space-top">
@@ -1337,11 +2232,21 @@ export function ModifyOrder({ id }: { id: string }) {
             className="primary-action"
             size="large"
             appearance="primary"
-            disabled={busy}
+            disabled={
+              busy ||
+              !hasChanges ||
+              (reprice && pastStart) ||
+              (reprice && connected && !newQuoteReady)
+            }
             onClick={() => void save()}
           >
             {busy ? "正在核对新方案…" : "确认修改"}
           </Button>
+          {!hasChanges && (
+            <Text size={200} className="muted space-top">
+              请先修改至少一项住宿或联系信息后再提交。
+            </Text>
+          )}
           <Button
             className="primary-action"
             appearance="subtle"
@@ -1351,6 +2256,40 @@ export function ModifyOrder({ id }: { id: string }) {
           </Button>
         </aside>
       </div>
+      <ConfirmDialog
+        wide
+        open={priceDialog}
+        title="新方案价格有更新，请重新核对"
+        confirm="使用新报价，继续核对"
+        onClose={() => setPriceDialog(false)}
+        onConfirm={() => {
+          setLiveQuote(freshQuote);
+          setConsent(false);
+          setPriceDialog(false);
+          setError("报价已更新，请核对新价格并重新勾选同意后确认修改。");
+        }}
+      >
+        <p className="muted">
+          本次尚未改订，原订单及房量占用保持不变。请比较更新前后的逐晚价格。
+        </p>
+        <div className="compare-grid space-top">
+          <div className="compare-panel">
+            <NightQuote
+              label="上次报价"
+              nights={staleQuote}
+              rooms={draft.rooms}
+            />
+          </div>
+          <div className="compare-panel new">
+            <NightQuote
+              label="当前报价"
+              nights={freshQuote}
+              rooms={draft.rooms}
+              changedDates={changedDates}
+            />
+          </div>
+        </div>
+      </ConfirmDialog>
     </>
   );
 }
@@ -1362,31 +2301,70 @@ export function AuthPage({
   register?: boolean;
   returnTo?: string;
 }) {
-  const { signIn, go } = useApp();
+  const { signIn, go, connected } = useApp();
   const [account, setAccount] = useState(""),
     [password, setPassword] = useState(""),
-    [attempted, setAttempted] = useState(false);
-  const finish = () => {
-    signIn();
-    go(returnTo || "/orders");
+    [attempted, setAttempted] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const finish = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const role = await signIn(
+        { username: account, password },
+        Boolean(register),
+      );
+      const home =
+        role === "staff"
+          ? "/staff/calendar"
+          : role === "admin"
+            ? "/admin/incidents"
+            : "/orders";
+      const permitted =
+        returnTo &&
+        (role === "customer"
+          ? !returnTo.startsWith("/staff") && !returnTo.startsWith("/admin")
+          : returnTo.startsWith(`/${role}/`));
+      go(permitted ? returnTo : home);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
   };
+  const minPassword = connected && register ? 10 : connected ? 1 : 6;
+  const normalizedAccount = account.trim().toLowerCase();
+  const usernameInvalid =
+    connected &&
+    register &&
+    Boolean(normalizedAccount) &&
+    !USERNAME_PATTERN.test(normalizedAccount);
+  const passwordTooShort =
+    connected && register
+      ? utf8ByteLength(password) < 10
+      : password.length < minPassword;
+  const passwordTooLong =
+    connected && register && utf8ByteLength(password) > 256;
   return (
     <>
       <Back to="/explore" label="继续浏览酒店" />
       <div className="auth-layout">
         <div className="auth-image">
-          <img
+          <HotelImage
             src="/images/courtyard-room.png"
             alt="光线穿过庭院树叶，落在酒店房间的床边"
+            hotelName="酒店预订系统"
           />
           <div className="auth-copy">
-            <Text size={700} weight="semibold">
-              旅途的下一页，
+            <Text size={600} weight="semibold" className="auth-copy-title">
+              实时房态与逐晚透明报价，
               <br />
-              从这里开始。
+              轻松安排每一次入住。
             </Text>
             <p className="muted space-top">
-              在自己的订单里，找到每一次住宿安排。
+              在自己的订单里，查看每次住宿安排与确认进度。
             </p>
           </div>
         </div>
@@ -1395,7 +2373,13 @@ export function AuthPage({
           onSubmit={(event) => {
             event.preventDefault();
             setAttempted(true);
-            if (account.trim() && password.length >= 6) finish();
+            if (
+              account.trim() &&
+              !usernameInvalid &&
+              !passwordTooShort &&
+              !passwordTooLong
+            )
+              void finish();
           }}
         >
           <div>
@@ -1403,11 +2387,13 @@ export function AuthPage({
               酒店预订系统
             </Text>
             <Text as="h1" size={800} weight="semibold">
-              {register ? "创建顾客账户" : "欢迎回来"}
+              {register ? "注册顾客账户" : "登录账户"}
             </Text>
             <p className="muted">
               {returnTo
-                ? "登录后继续刚才的操作。"
+                ? register
+                  ? "注册后继续刚才的操作。"
+                  : "登录后继续刚才的操作。"
                 : register
                   ? "注册后可预订酒店、查看和调整住宿安排。"
                   : "登录后管理你的住宿与预订。"}
@@ -1416,27 +2402,56 @@ export function AuthPage({
           <Field
             label="账户名"
             required
-            validationState={attempted && !account.trim() ? "error" : "none"}
+            hint={
+              connected && register
+                ? "3–64 位小写字母、数字或 ._-，需以字母或数字开头"
+                : undefined
+            }
+            validationState={
+              attempted && (!account.trim() || usernameInvalid)
+                ? "error"
+                : "none"
+            }
             validationMessage={
-              attempted && !account.trim() ? "请填写账户名。" : undefined
+              attempted
+                ? !account.trim()
+                  ? "请填写账户名。"
+                  : usernameInvalid
+                    ? "账号须为 3 至 64 位小写字母、数字或 ._-，且以字母或数字开头。"
+                    : undefined
+                : undefined
             }
           >
             <Input
               value={account}
+              input={{ autoCapitalize: "none", autoCorrect: "off", spellCheck: false }}
               onChange={(_, d) => setAccount(d.value)}
               autoComplete="username"
-              placeholder="演示账户名"
+              placeholder={connected ? undefined : "演示账户名"}
             />
           </Field>
           <Field
             label="密码"
             required
+            hint={
+              connected && register
+                ? "至少 10 位字符（10–256 字节）"
+                : undefined
+            }
             validationState={
-              attempted && password.length < 6 ? "error" : "none"
+              attempted && (passwordTooShort || passwordTooLong)
+                ? "error"
+                : "none"
             }
             validationMessage={
-              attempted && password.length < 6
-                ? "演示密码至少填写 6 个字符。"
+              attempted
+                ? passwordTooLong
+                  ? "密码长度不能超过 256 字节。"
+                  : passwordTooShort
+                    ? register || !connected
+                      ? `密码至少填写 ${minPassword} 个字符。`
+                      : "请填写密码。"
+                    : undefined
                 : undefined
             }
           >
@@ -1445,24 +2460,45 @@ export function AuthPage({
               value={password}
               onChange={(_, d) => setPassword(d.value)}
               autoComplete={register ? "new-password" : "current-password"}
-              placeholder="演示密码"
+              placeholder={connected ? undefined : "演示密码"}
             />
           </Field>
-          <Button appearance="primary" size="large" type="submit">
-            {register ? "注册并继续" : "登录并继续"}
+          {error && <Notice intent="error">{error}</Notice>}
+          <Button
+            appearance="primary"
+            size="large"
+            type="submit"
+            disabled={busy}
+          >
+            {busy ? "正在验证…" : register ? "注册并继续" : "登录并继续"}
           </Button>
-          <Button onClick={finish}>使用顾客示例账户体验</Button>
+          {!connected && (
+            <Button type="button" onClick={() => void finish()}>
+              使用顾客示例账户体验
+            </Button>
+          )}
           <p className="muted">
             {register ? "已有账户？" : "还没有账户？"}{" "}
             <Button
+              type="button"
               appearance="transparent"
-              onClick={() => go(register ? "/login" : "/register")}
+              onClick={() =>
+                go(
+                  returnTo
+                    ? `${register ? "/login" : "/register"}?returnTo=${encodeURIComponent(returnTo)}`
+                    : register
+                      ? "/login"
+                      : "/register",
+                )
+              }
             >
               {register ? "去登录" : "注册顾客账户"}
             </Button>
           </p>
           <Text size={200} className="muted">
-            此处为登录交互演示，不连接真实账户服务。工作人员与管理员由平台分配。
+            {connected
+              ? "工作人员与管理员使用已分配的账户登录。"
+              : "此处为登录交互演示，不连接真实账户服务。工作人员与管理员由平台分配。"}
           </Text>
         </form>
       </div>
@@ -1471,19 +2507,19 @@ export function AuthPage({
 }
 
 export function AccountPage() {
-  const { go, signOut } = useApp();
+  const { go, signOut, identity } = useApp();
   return (
     <>
-      <Heading eyebrow="个人中心" title="你好，旅途中的你">
-        住宿与预订，在这里好好安排。
+      <Heading eyebrow="顾客中心" title="个人中心">
+        管理账户信息、订单入口与联系信息隐私规则。
       </Heading>
       <div className="settings-grid">
         <section className="settings-section">
           <div className="inline">
-            <Avatar name="顾客示例" size={64} />
+            <Avatar name={identity?.label || "顾客示例"} size={64} />
             <div>
               <Text size={600} weight="semibold">
-                顾客示例账户
+                {identity?.label || "顾客示例账户"}
               </Text>
               <p className="muted">顾客 · 仅查看自己的订单</p>
             </div>
@@ -1503,7 +2539,7 @@ export function AccountPage() {
             每次预订仅填写联系姓名和手机号；可在已确认、未入住的订单中修改。订单结束七天后，完整联系信息不再提供给业务用户。
           </p>
           <Button className="space-top" onClick={signOut}>
-            退出演示账户
+            {identity ? "退出登录" : "退出演示账户"}
           </Button>
         </section>
       </div>
