@@ -51,3 +51,30 @@ func TestAuthorizedCommandBoundaries(t *testing.T) {
 		t.Fatal("customer should not be authorized for incident_close")
 	}
 }
+
+func TestValidateListenAddress(t *testing.T) {
+	cases := []struct {
+		name      string
+		address   string
+		cert      string
+		key       string
+		allowHTTP bool
+		wantErr   bool
+	}{
+		{name: "loopback_ip_http", address: "127.0.0.1:8080"},
+		{name: "localhost_http", address: "localhost:8080"},
+		{name: "all_interfaces_rejected_by_default", address: "0.0.0.0:8080", wantErr: true},
+		{name: "all_interfaces_with_allow_http", address: "0.0.0.0:8080", allowHTTP: true},
+		{name: "all_interfaces_with_tls", address: "0.0.0.0:8443", cert: "cert.pem", key: "key.pem"},
+		{name: "partial_tls_rejected", address: "127.0.0.1:8080", cert: "cert.pem", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateListenAddress(tc.address, tc.cert, tc.key, tc.allowHTTP)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("validateListenAddress(%q, %q, %q, %t) err = %v, wantErr = %t",
+					tc.address, tc.cert, tc.key, tc.allowHTTP, err, tc.wantErr)
+			}
+		})
+	}
+}

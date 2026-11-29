@@ -17,6 +17,8 @@ import (
 
 const passwordRounds = 600_000
 
+var errAdminAlreadyInitialized = errors.New("administrator already initialized")
+
 type credentials struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
@@ -152,7 +154,7 @@ func (s *service) bootstrapAdmin(ctx context.Context, login credentials) error {
 			return err
 		}
 		if found {
-			return fmt.Errorf("administrator already initialized")
+			return errAdminAlreadyInitialized
 		}
 		login.Hotel = ""
 		a, err := insertAccount(ctx, tx, login, admin)

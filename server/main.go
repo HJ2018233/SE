@@ -16,11 +16,27 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func validateListenAddress(address, cert, key string, allowHTTP bool) error {
+	if (cert == "") != (key == "") {
+		return errors.New("configure both HOTEL_TLS_CERT and HOTEL_TLS_KEY")
+	}
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	if cert == "" && !allowHTTP && host != "localhost" && !net.ParseIP(host).IsLoopback() {
+		return errors.New("non-loopback addresses require HTTPS")
+	}
+	return nil
+}
+
 func run() error {
 	address := flag.String("listen", "127.0.0.1:8080", "HTTP listen address (loopback unless TLS is enabled)")
+	allowHTTP := flag.Bool("allow-http", false, "allow plain HTTP on non-loopback addresses (for containers or local reverse proxies)")
 	static := flag.String("static", "", "optional built frontend directory")
 	seed := flag.Bool("seed", false, "add sample hotel catalog before startup")
 	initialize := flag.Bool("init-admin", false, "create the first admin and exit")
+	ensureAdmin := flag.Bool("ensure-admin", false, "create the first admin from HOTEL_ADMIN_USER/HOTEL_ADMIN_PASSWORD if none exists")
 	check := flag.Bool("check", false, "expire temporary data, verify storage integrity and exit")
 	flag.Parse()
 	dsn := os.Getenv("HOTEL_DATABASE_URL")
@@ -49,6 +65,14 @@ func run() error {
 	if *initialize {
 		return s.bootstrapAdmin(ready, credentials{Username: os.Getenv("HOTEL_ADMIN_USER"), Password: os.Getenv("HOTEL_ADMIN_PASSWORD"), Label: "平台管理员"})
 	}
+	if *ensureAdmin {
+		err := s.bootstrapAdmin(ready, credentials{Username: os.Getenv("HOTEL_ADMIN_USER"), Password: os.Getenv("HOTEL_ADMIN_PASSWORD"), Label: "平台管理员"})
+		if errors.Is(err, errAdminAlreadyInitialized) {
+			slog.Info("administrator already initialized, skipping bootstrap")
+		} else if err != nil {
+			return fmt.Errorf("ensure admin: %w", err)
+		}
+	}
 	if *seed {
 		if err := s.seed(ready); err != nil {
 			return fmt.Errorf("initialize sample hotels: %w", err)
@@ -64,15 +88,8 @@ func run() error {
 		return nil
 	}
 	cert, key := os.Getenv("HOTEL_TLS_CERT"), os.Getenv("HOTEL_TLS_KEY")
-	if (cert == "") != (key == "") {
-		return errors.New("configure both HOTEL_TLS_CERT and HOTEL_TLS_KEY")
-	}
-	host, _, err := net.SplitHostPort(*address)
-	if err != nil {
+	if err := validateListenAddress(*address, cert, key, *allowHTTP); err != nil {
 		return err
-	}
-	if cert == "" && host != "localhost" && !net.ParseIP(host).IsLoopback() {
-		return errors.New("non-loopback addresses require HTTPS")
 	}
 	origins := originList(os.Getenv("HOTEL_ALLOWED_ORIGINS"))
 	server := &http.Server{
