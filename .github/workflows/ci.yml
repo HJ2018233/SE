@@ -1,0 +1,60 @@
+# 工作流名称：在 GitHub Actions 界面与实验报告中标识本项目的服务端 CI 流水线
+name: Hotel Booking Server CI
+
+# 触发条件：向 main 或 lab4-* 分支推送代码，或向 main 分支发起 Pull Request 时自动触发
+on:
+  push:
+    branches: [main, 'lab4-*']
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    # 使用 GitHub 托管的 Ubuntu 运行环境（公开仓库免费，无需占用本地自定义 runner）
+    runs-on: ubuntu-latest
+
+    # 启动与生产环境一致的 PostgreSQL 17 容器供服务端集成测试使用
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: lab4_ci_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        # 健康检查确保 PostgreSQL 就绪后再执行 Go 测试步骤
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      # 第一步：检出当前仓库代码
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 第二步：按照 server/go.mod 自动安装匹配的 Go 工具链并启用模块缓存
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      # 第三步：运行 Go 官方静态检查 go vet，排查常见逻辑与资源泄漏隐患
+      - name: Run go vet
+        working-directory: server
+        run: go vet ./...
+
+      # 第四步：启用竞态检测器（-race）执行全量单元测试、集成测试与模糊测试崩溃语料回归
+      - name: Run unit, integration, and fuzz regression tests
+        working-directory: server
+        env:
+          HOTEL_TEST_DATABASE_URL: postgres://postgres:lab4_ci_password@127.0.0.1:5432/postgres?sslmode=disable
+        run: go test -v -race -coverprofile=coverage.out ./...
+
+      # 第五步：输出函数级覆盖率统计汇总
+      - name: Print coverage summary
+        working-directory: server
+        run: go tool cover -func=coverage.out | tail -n 20

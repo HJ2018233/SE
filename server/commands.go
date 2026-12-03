@@ -230,11 +230,11 @@ func dispatch(ctx context.Context, tx pgx.Tx, a account, now time.Time, c comman
 		}
 		return result{ID: c.Hotel}, audit(ctx, tx, now, a, c.Hotel, "调整酒店营业状态", c.Hotel, detail, "成功")
 	case "staff_create":
-		account, err := insertAccount(ctx, tx, c.User, staff)
+		created, err := insertAccount(ctx, tx, c.User, staff)
 		if err != nil {
 			return result{}, err
 		}
-		return result{ID: account.ID}, audit(ctx, tx, now, a, c.Hotel, "分配工作人员权限", account.ID, "绑定单一所属酒店", "成功")
+		return result{ID: created.ID}, audit(ctx, tx, now, a, c.Hotel, "分配工作人员权限", created.ID, "绑定单一所属酒店", "成功")
 	case "staff_enabled":
 		return setStaffEnabled(ctx, tx, a, now, c.ID, c.Enabled)
 	case "incident_open":

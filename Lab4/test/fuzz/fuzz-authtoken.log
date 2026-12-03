@@ -1,0 +1,36 @@
+fuzz: elapsed: 0s, gathering baseline coverage: 0/4 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 4/4 completed, now fuzzing with 32 workers
+fuzz: minimizing 41-byte failing input file
+fuzz: elapsed: 0s, minimizing
+--- FAIL: FuzzAuthToken (0.08s)
+    --- FAIL: FuzzAuthToken (0.00s)
+        testing.go:1927: panic: runtime error: slice bounds out of range [:7] with length 1
+            goroutine 67 [running]:
+            runtime/debug.Stack()
+            	/usr/lib/go-1.26/src/runtime/debug/stack.go:26 +0x9b
+            testing.tRunner.func1()
+            	/usr/lib/go-1.26/src/testing/testing.go:1927 +0x1d0
+            panic({0xd33940?, 0xf39db9a7278?})
+            	/usr/lib/go-1.26/src/runtime/panic.go:860 +0x13a
+            hotel-booking.authToken(0xd2c400?)
+            	/home/al10/ComputerScience/SE/Labs/server/http.go:54 +0x179
+            hotel-booking.FuzzAuthToken.func1(0x0?, {0xdc7b40, 0x1})
+            	/home/al10/ComputerScience/SE/Labs/server/lab4_fuzz_test.go:126 +0x13e
+            reflect.Value.call({0xc8c600?, 0xda0cd0?, 0x13?}, {0xd6c4bc, 0x4}, {0xf39dbb0dc50, 0x2, 0x2?})
+            	/usr/lib/go-1.26/src/reflect/value.go:586 +0xf0c
+            reflect.Value.Call({0xc8c600?, 0xda0cd0?, 0x587d80?}, {0xf39dbb0dc50?, 0xd6ae20?, 0xf39dbafc5a0?})
+            	/usr/lib/go-1.26/src/reflect/value.go:369 +0xb9
+            testing.(*F).Fuzz.func1.1(0xf39dbb58908?)
+            	/usr/lib/go-1.26/src/testing/fuzz.go:341 +0x365
+            testing.tRunner(0xf39dbb58908, 0xf39dbb56630)
+            	/usr/lib/go-1.26/src/testing/testing.go:2036 +0xea
+            created by testing.(*F).Fuzz.func1 in goroutine 8
+            	/usr/lib/go-1.26/src/testing/fuzz.go:328 +0x668
+            
+    
+    Failing input written to testdata/fuzz/FuzzAuthToken/771e938e4458e983
+    To re-run:
+    go test -run=FuzzAuthToken/771e938e4458e983
+FAIL
+exit status 1
+FAIL	hotel-booking	0.086s
