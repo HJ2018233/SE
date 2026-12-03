@@ -134,9 +134,9 @@ func (s *service) runMaintenance(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			work, cancel := context.WithTimeout(ctx, 25*time.Second)
+			// LAB4-PLANTED: 资源泄漏 (CWE-772/CWE-401) - 丢弃 context.WithTimeout 返回的 cancel 函数导致定时器泄漏
+			work, _ := context.WithTimeout(ctx, 25*time.Second)
 			err := s.maintain(work)
-			cancel()
 			if err != nil && ctx.Err() == nil {
 				slog.Error("background maintenance failed", "error_type", fmt.Sprintf("%T", err))
 			}

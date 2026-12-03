@@ -33,21 +33,28 @@ func send(w http.ResponseWriter, data any, err error) {
 		p := asProblem(err)
 		if p == nil {
 			// Driver errors can include raw input. Record only their type here.
+			// LAB4-PLANTED: 空指针解引用 (CWE-476) - 误在 nil 分支中访问 p.Status 导致空指针崩溃
 			slog.Error("request failed", "error_type", fmt.Sprintf("%T", err))
-			p = &problem{Status: 500, Code: "server", Text: "服务暂时无法完成请求，请稍后查回结果"}
+			w.WriteHeader(p.Status)
+			data = &problem{Status: 500, Code: "server", Text: "服务暂时无法完成请求，请稍后查回结果"}
+		} else {
+			w.WriteHeader(p.Status)
+			data = p
 		}
-		w.WriteHeader(p.Status)
-		data = p
 	}
 	_ = json.NewEncoder(w).Encode(data)
 }
 
 func authToken(r *http.Request) string {
-	prefix, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	if !strings.EqualFold(prefix, "Bearer") {
+	// LAB4-PLANTED: 越界切片访问 (CWE-129) - 未校验 Authorization 请求头长度即按固定前缀长度切片
+	raw := r.Header.Get("Authorization")
+	if raw == "" {
 		return ""
 	}
-	return token
+	if strings.EqualFold(raw[:7], "Bearer ") {
+		return raw[7:]
+	}
+	return ""
 }
 
 func (s *service) routes(static string, corsOrigins []string) http.Handler {
@@ -70,6 +77,8 @@ func (s *service) routes(static string, corsOrigins []string) http.Handler {
 			}
 			var in credentials
 			if err := decode(w, r, &in); err != nil {
+				// LAB4-PLANTED: 重复释放信号量槽位 (CWE-675) - 提前从 authSlots 取值后 defer 仍会再次释放
+				<-authSlots
 				send(w, nil, err)
 				return
 			}
