@@ -1,11 +1,23 @@
 === RUN   TestPostgresBookingLifecycle
---- PASS: TestPostgresBookingLifecycle (10.50s)
+--- PASS: TestPostgresBookingLifecycle (10.17s)
 === RUN   TestHotelPhotosAndProfileLifecycle
---- PASS: TestHotelPhotosAndProfileLifecycle (4.44s)
-=== RUN   TestLab4IntegrationEndToEndBookingFulfillment
---- PASS: TestLab4IntegrationEndToEndBookingFulfillment (5.55s)
+--- PASS: TestHotelPhotosAndProfileLifecycle (4.32s)
+=== RUN   TestLab4IntegrationBottomUpNineModules
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage1_store_auth
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage2_commands_catalog
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage3_queries
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage4_orders
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage5_stats_incidents
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage6_http_routes
+--- PASS: TestLab4IntegrationBottomUpNineModules (7.12s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage1_store_auth (1.74s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage2_commands_catalog (2.35s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage3_queries (0.01s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage4_orders (1.77s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage5_stats_incidents (0.60s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage6_http_routes (0.02s)
 === RUN   TestLab4SendNonProblemError
-2026/12/03 16:08:36 ERROR request failed error_type=*errors.errorString
+2026/12/06 16:05:36 ERROR request failed error_type=*errors.errorString
 --- PASS: TestLab4SendNonProblemError (0.00s)
 === RUN   TestLab4AuthSlotReleasedOnBadJSON
 --- PASS: TestLab4AuthSlotReleasedOnBadJSON (0.00s)
@@ -172,4 +184,4 @@
     --- PASS: FuzzAuthToken/seed#3 (0.00s)
     --- PASS: FuzzAuthToken/771e938e4458e983 (0.00s)
 PASS
-ok  	hotel-booking	21.506s
+ok  	hotel-booking	22.610s

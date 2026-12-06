@@ -1,0 +1,14 @@
+TestLab4IntegrationBottomUpNineModules 单独运行时各模块语句覆盖率
+module           covered/total  coverage
+store.go            26/41          63.4%
+auth.go             59/88          67.0%
+commands.go         81/159         50.9%
+catalog.go          59/136         43.4%
+queries.go         196/303         64.7%
+orders.go           77/173         44.5%
+stats.go            44/57          77.2%
+incidents.go        34/131         26.0%
+http.go             52/135         38.5%
+model.go            42/52          80.8%
+photos.go            2/133          1.5%
+main.go              0/86           0.0%
