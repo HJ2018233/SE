@@ -142,6 +142,14 @@ CREATE TABLE IF NOT EXISTS incident_orders (
     PRIMARY KEY (incident_id, order_id)
 );
 CREATE INDEX IF NOT EXISTS incident_order_history ON incident_orders (order_id, incident_id);
+CREATE TABLE IF NOT EXISTS incident_stops (
+    incident_id text NOT NULL REFERENCES incidents,
+    room_id text NOT NULL,
+    date date NOT NULL,
+    PRIMARY KEY (incident_id, room_id, date),
+    FOREIGN KEY (room_id, date) REFERENCES calendar (room_id, date)
+);
+CREATE INDEX IF NOT EXISTS incident_stops_room_date ON incident_stops (room_id, date);
 
 CREATE TABLE IF NOT EXISTS operations (
     actor_id text NOT NULL REFERENCES accounts,

@@ -539,7 +539,7 @@ func addSampleCatalog(ctx context.Context, tx pgx.Tx, now time.Time) error {
 			}
 			if err := sqlExec(ctx, tx, `
 				INSERT INTO calendar(room_id,date,total,price,version)
-				SELECT $1,$2::text::date + d,4,$3::bigint + CASE WHEN d%7 IN (5,6) THEN 3000 ELSE 0 END,1
+				SELECT $1,$2::text::date + d,4,$3::bigint + CASE WHEN EXTRACT(ISODOW FROM $2::text::date + d) IN (6,7) THEN 3000 ELSE 0 END,1
 				FROM generate_series(0,89) d`, id, dateAt(now), room.price+idx*4000); err != nil {
 				return err
 			}

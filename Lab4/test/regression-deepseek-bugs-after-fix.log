@@ -1,0 +1,10 @@
+=== RUN   TestLab4DeepSeekRealFixesWithDB
+=== RUN   TestLab4DeepSeekRealFixesWithDB/ds5_seed_weekend_surcharge_on_non_monday
+=== RUN   TestLab4DeepSeekRealFixesWithDB/ds6_incident_resume_preserves_manual_stop
+=== RUN   TestLab4DeepSeekRealFixesWithDB/ds7_staff_cannot_bypass_incident_via_reject_or_cancel
+--- PASS: TestLab4DeepSeekRealFixesWithDB (4.43s)
+    --- PASS: TestLab4DeepSeekRealFixesWithDB/ds5_seed_weekend_surcharge_on_non_monday (0.70s)
+    --- PASS: TestLab4DeepSeekRealFixesWithDB/ds6_incident_resume_preserves_manual_stop (0.04s)
+    --- PASS: TestLab4DeepSeekRealFixesWithDB/ds7_staff_cannot_bypass_incident_via_reject_or_cancel (0.61s)
+PASS
+ok  	hotel-booking	5.435s

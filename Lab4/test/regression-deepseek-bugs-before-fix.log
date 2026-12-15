@@ -1,0 +1,14 @@
+=== RUN   TestLab4DeepSeekRealFixesWithDB
+=== RUN   TestLab4DeepSeekRealFixesWithDB/ds5_seed_weekend_surcharge_on_non_monday
+    lab4_regression_test.go:293: wednesday seed prices wrong: sat=46800 sun=46800 mon=49800 tue=49800, want 49800/49800/46800/46800
+=== RUN   TestLab4DeepSeekRealFixesWithDB/ds6_incident_resume_preserves_manual_stop
+    lab4_regression_test.go:331: manual stop on 2027-03-05 was cleared by incident_close resume
+=== RUN   TestLab4DeepSeekRealFixesWithDB/ds7_staff_cannot_bypass_incident_via_reject_or_cancel
+    lab4_regression_test.go:385: status = 200, want 409. body = {"id":"HB842c8353185b8b06ef727fe2e23b344b","order":{"room":"qt-window","start":"2027-03-12","end":"2027-03-13","people":1,"rooms":1,"id":"HB842c8353185b8b06ef727fe2e23b344b","hotel":"qt","owner":"U8136f03102eedc9fa1042637f7b06a09","status":"已拒绝","version":1,"nights":[{"date":"2027-03-12","price":49800}],"created":1803873600000,"deadline":1803874500000,"terminalAt":1803873600000,"phoneTail":"1111","incident":"EV343efdbc5cb518b6c6aeed8fbe30f204","history":[{"time":"2027-03-01T04:00:00+00:00","text":"已预占全部房间，等待酒店确认"},{"time":"2027-03-01T04:00:00+00:00","text":"酒店办理：已拒绝 尝试绕过拒绝"}],"occupancy":{"2027-03-12":"已释放"}}}
+--- FAIL: TestLab4DeepSeekRealFixesWithDB (0.55s)
+    --- FAIL: TestLab4DeepSeekRealFixesWithDB/ds5_seed_weekend_surcharge_on_non_monday (0.14s)
+    --- FAIL: TestLab4DeepSeekRealFixesWithDB/ds6_incident_resume_preserves_manual_stop (0.02s)
+    --- FAIL: TestLab4DeepSeekRealFixesWithDB/ds7_staff_cannot_bypass_incident_via_reject_or_cancel (0.02s)
+FAIL
+FAIL	hotel-booking	0.555s
+FAIL

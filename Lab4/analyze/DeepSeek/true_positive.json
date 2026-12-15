@@ -6,9 +6,10 @@
     "Line": "38",
     "At": "w.WriteHeader(p.Status)",
     "Planted": true,
+    "Round": 1,
     "Version": "planted(4044879)",
     "Evidence": "repro-test",
-    "Note": "真实缺陷（植入 P1）：在 /tmp 源码副本中调用 send(w, nil, errors.New(\"db unavailable\")) 复现空指针解引用 panic。"
+    "Note": "真实缺陷（植入 P1，首轮检出）：在 /tmp 源码副本中调用 send(w, nil, errors.New(\"db unavailable\")) 复现空指针解引用 panic。"
   },
   "2": {
     "CWE": "CWE-125",
@@ -17,9 +18,10 @@
     "Line": "54",
     "At": "if strings.EqualFold(raw[:7], \"Bearer \") {",
     "Planted": true,
+    "Round": 1,
     "Version": "planted(4044879)",
     "Evidence": "repro-test",
-    "Note": "真实缺陷（植入 P3）：通过 httptest 向 GET /api/state 发送 Authorization: abc 复现 slice bounds out of range [:7] with length 3。"
+    "Note": "真实缺陷（植入 P3，首轮检出）：通过 httptest 向 GET /api/state 发送 Authorization: abc 复现 slice bounds out of range [:7] with length 3。"
   },
   "3": {
     "CWE": "CWE-833",
@@ -28,9 +30,10 @@
     "Line": "81",
     "At": "<-authSlots",
     "Planted": true,
+    "Round": 1,
     "Version": "planted(4044879)",
     "Evidence": "repro-test",
-    "Note": "真实缺陷（植入 P4）：向 POST /api/login 发送畸形 JSON \"{\"，300ms 后 handler 仍阻塞在 defer 内的第二次 <-authSlots。"
+    "Note": "真实缺陷（植入 P4，首轮检出）：向 POST /api/login 发送畸形 JSON \"{\"，300ms 后 handler 仍阻塞在 defer 内的第二次 <-authSlots。"
   },
   "4": {
     "CWE": "CWE-772",
@@ -39,8 +42,57 @@
     "Line": "138",
     "At": "work, _ := context.WithTimeout(ctx, 25*time.Second)",
     "Planted": true,
+    "Round": 1,
     "Version": "planted(4044879)",
     "Evidence": "go-vet",
-    "Note": "真实缺陷（植入 P2）：通过 go vet 静态验证 lostcancel，并客观指出资源滞留受 25 秒超时上限约束。注意该模型未能发现基线代码中另外 4 处更深层的业务/并发/隐私缺陷（#5–#8）。"
+    "Note": "真实缺陷（植入 P2，首轮检出）：通过 go vet 静态验证 lostcancel，并客观指出资源滞留受 25 秒超时上限约束。"
+  },
+  "5": {
+    "CWE": "CWE-682",
+    "name": "SeedWeekendSurchargeWrongWeekday",
+    "File": "server/queries.go",
+    "Line": "542",
+    "At": "SELECT $1,$2::text::date + d,4,$3::bigint + CASE WHEN d%7 IN (5,6) THEN 3000 ELSE 0 END,1",
+    "Planted": false,
+    "Round": 2,
+    "Version": "baseline(97da3a2)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（基线既有代码，第二轮追问检出）：addSampleCatalog 用偏移 d%7 IN (5,6) 代替实际星期，非周一执行 -seed 时周末 +3000 加价整体错位到非周末；已改为 EXTRACT(ISODOW FROM $2::text::date + d) IN (6,7)。"
+  },
+  "6": {
+    "CWE": "CWE-840",
+    "name": "IncidentResumeClearsManualStops",
+    "File": "server/incidents.go",
+    "Line": "91",
+    "At": "UPDATE calendar c SET stopped=false, version=version+1",
+    "Planted": false,
+    "Round": 2,
+    "Version": "baseline(97da3a2)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（基线既有代码，第二轮追问检出）：closeIncident 的 resume 模式按范围清除所有 stopped=true，未区分停售来源，会把事前人工停售或前序已关闭异常保留的停售标记一并误清；已新增 incident_stops 表精确追踪异常停售来源。"
+  },
+  "7": {
+    "CWE": "CWE-841",
+    "name": "StaffIncidentTransitionBypass",
+    "File": "server/orders.go",
+    "Line": "322",
+    "At": "case cancelled:",
+    "Planted": false,
+    "Round": 2,
+    "Version": "baseline(97da3a2)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（基线既有代码，第二轮追问检出）：changeOrder 在工作人员 cancelled 与 rejected 分支遗漏了 o.Incident != \"\" 检查，允许绕过 incident_update 联系顾客约束直接终结异常关联订单并使异常进度卡在“未处理”；已在这两分支补全冲突拦截。"
+  },
+  "8": {
+    "CWE": "CWE-359",
+    "name": "FormattedPhoneNotMaskedInNotes",
+    "File": "server/model.go",
+    "Line": "43",
+    "At": "numberPattern = regexp.MustCompile(`[0-9]{7,}`)",
+    "Planted": false,
+    "Round": 2,
+    "Version": "baseline(97da3a2)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（基线既有代码，第二轮追问检出，与 Codex #5 重合）：safeNote 正则仅匹配连续 7 位数字，带空格或连字符的手机号可原样写入订单历史与异常备注；已通过扩展正则修复。"
   }
 }

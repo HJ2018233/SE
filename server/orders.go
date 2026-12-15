@@ -320,11 +320,17 @@ func changeOrder(ctx context.Context, tx pgx.Tx, a account, now time.Time, c com
 			}
 		}
 	case cancelled:
+		if o.Incident != "" {
+			return result{}, conflict("incident", "存在履约异常，请先从异常事件处置")
+		}
 		last, _ := parseDate(o.End)
 		if o.Status != confirmed || now.Before(last.Add(12*time.Hour)) || note == "" {
 			return result{}, bad("仅可为已逾期未到店的已确认订单登记原因并取消")
 		}
 	case rejected:
+		if o.Incident != "" {
+			return result{}, conflict("incident", "存在履约异常，请先从异常事件处置")
+		}
 		if note == "" {
 			return result{}, bad("请登记拒绝原因")
 		}
