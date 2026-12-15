@@ -201,8 +201,7 @@ func (s *service) previewIncident(ctx context.Context, token string, filters url
 	Count int `json:"count"`
 }, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		now := s.clock()
-		a, err := actor(ctx, tx, token, now)
+		a, err := actor(ctx, tx, token, s.clock())
 		if err != nil {
 			return err
 		}
@@ -224,11 +223,12 @@ func (s *service) previewIncident(ctx context.Context, token string, filters url
 		if _, err := stayDates(start, end, 90); err != nil {
 			return err
 		}
-		if start < dateAt(now) {
-			return bad("异常影响范围从今天或之后开始")
-		}
 		if err := lockHotel(ctx, tx, hotelID); err != nil {
 			return err
+		}
+		now := s.clock()
+		if start < dateAt(now) {
+			return bad("异常影响范围从今天或之后开始")
 		}
 		if err := expirePending(ctx, tx, hotelID, now); err != nil {
 			return err

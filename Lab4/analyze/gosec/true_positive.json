@@ -1,0 +1,12 @@
+{
+  "1": {
+    "CWE": "CWE-400",
+    "name": "G118 (context cancellation function is not called)",
+    "File": "server/main.go",
+    "Line": "138",
+    "At": "work, _ := context.WithTimeout(ctx, 25*time.Second)",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Note": "真实缺陷（植入 P2）：准确捕获后台维护循环丢弃 context.WithTimeout 取消函数的问题。注意 gosec 未能检出同时植入的 P1（空指针解引用）、P3（切片越界）和 P4（通道信号量重复释放）。"
+  }
+}

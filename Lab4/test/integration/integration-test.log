@@ -1,0 +1,17 @@
+=== RUN   TestLab4IntegrationBottomUpNineModules
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage1_store_auth
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage2_commands_catalog
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage3_queries
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage4_orders
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage5_stats_incidents
+=== RUN   TestLab4IntegrationBottomUpNineModules/stage6_http_routes
+--- PASS: TestLab4IntegrationBottomUpNineModules (7.38s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage1_store_auth (1.84s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage2_commands_catalog (2.37s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage3_queries (0.01s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage4_orders (1.85s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage5_stats_incidents (0.63s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage6_http_routes (0.02s)
+PASS
+coverage: 45.0% of statements
+ok  	hotel-booking	8.396s	coverage: 45.0% of statements

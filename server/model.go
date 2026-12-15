@@ -36,11 +36,12 @@ const (
 )
 
 var (
-	beijing       = time.FixedZone("Asia/Shanghai", 8*60*60)
-	phonePattern  = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
-	userPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,63}$`)
-	keyPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{12,100}$`)
-	numberPattern = regexp.MustCompile(`[0-9]{7,}`)
+	beijing         = time.FixedZone("Asia/Shanghai", 8*60*60)
+	phonePattern    = regexp.MustCompile(`^1[3-9][0-9]{9}$`)
+	userPattern     = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,63}$`)
+	keyPattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{12,100}$`)
+	dateLikePattern = regexp.MustCompile(`^(?:19|20|21|22)[0-9]{2}[-/.][01]?[0-9][-/.][0-3]?[0-9]$`)
+	numberPattern   = regexp.MustCompile(`(?:\+?86[ \t\x{3000}\-_.－–—]*)?[0-9０-９](?:[ \t\x{3000}\-_.－–—]*[0-9０-９]){6,}`)
 )
 
 type problem struct {
@@ -312,7 +313,12 @@ func cleanMultilineText(s string, limit int) string {
 }
 
 func safeNote(s string) string {
-	return numberPattern.ReplaceAllString(s, "〔号码已隐藏〕")
+	return numberPattern.ReplaceAllStringFunc(s, func(m string) string {
+		if dateLikePattern.MatchString(strings.TrimSpace(m)) {
+			return m
+		}
+		return "〔号码已隐藏〕"
+	})
 }
 
 func totalPrice(nights []night, count int) int64 {

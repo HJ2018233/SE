@@ -1,0 +1,46 @@
+{
+  "1": {
+    "CWE": "CWE-476",
+    "name": "NilProblemStatusDereference",
+    "File": "server/http.go",
+    "Line": "38",
+    "At": "w.WriteHeader(p.Status)",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（植入 P1）：在 /tmp 源码副本中调用 send(w, nil, errors.New(\"db unavailable\")) 复现空指针解引用 panic。"
+  },
+  "2": {
+    "CWE": "CWE-125",
+    "name": "ShortAuthorizationHeaderSlicePanic",
+    "File": "server/http.go",
+    "Line": "54",
+    "At": "if strings.EqualFold(raw[:7], \"Bearer \") {",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（植入 P3）：通过 httptest 向 GET /api/state 发送 Authorization: abc 复现 slice bounds out of range [:7] with length 3。"
+  },
+  "3": {
+    "CWE": "CWE-833",
+    "name": "AuthSlotDoubleReleaseDeadlock",
+    "File": "server/http.go",
+    "Line": "81",
+    "At": "<-authSlots",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（植入 P4）：向 POST /api/login 发送畸形 JSON \"{\"，300ms 后 handler 仍阻塞在 defer 内的第二次 <-authSlots。"
+  },
+  "4": {
+    "CWE": "CWE-772",
+    "name": "DiscardedContextCancel",
+    "File": "server/main.go",
+    "Line": "138",
+    "At": "work, _ := context.WithTimeout(ctx, 25*time.Second)",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Evidence": "go-vet",
+    "Note": "真实缺陷（植入 P2）：通过 go vet 静态验证 lostcancel，并客观指出资源滞留受 25 秒超时上限约束。注意该模型未能发现基线代码中另外 4 处更深层的业务/并发/隐私缺陷（#5–#8）。"
+  }
+}

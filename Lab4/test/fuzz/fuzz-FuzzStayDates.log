@@ -1,0 +1,25 @@
+fuzz: elapsed: 0s, gathering baseline coverage: 0/7 completed
+fuzz: elapsed: 0s, gathering baseline coverage: 7/7 completed, now fuzzing with 32 workers
+fuzz: elapsed: 3s, execs: 651020 (217004/sec), new interesting: 6 (total: 13)
+fuzz: elapsed: 6s, execs: 1467275 (272031/sec), new interesting: 6 (total: 13)
+fuzz: elapsed: 9s, execs: 2281736 (271499/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 12s, execs: 3095465 (271260/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 15s, execs: 3905553 (269992/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 18s, execs: 4709201 (267887/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 21s, execs: 5499770 (263561/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 24s, execs: 6295731 (265277/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 27s, execs: 7100516 (268302/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 30s, execs: 7906908 (268820/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 33s, execs: 8710802 (267886/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 36s, execs: 9511726 (267012/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 39s, execs: 10307681 (265288/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 42s, execs: 11106411 (266316/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 45s, execs: 11906170 (266564/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 48s, execs: 12701511 (265073/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 51s, execs: 13497033 (265205/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 54s, execs: 14278636 (260544/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 57s, execs: 15054749 (258688/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 1m0s, execs: 15837045 (260790/sec), new interesting: 7 (total: 14)
+fuzz: elapsed: 1m0s, execs: 15837045 (0/sec), new interesting: 7 (total: 14)
+PASS
+ok  	hotel-booking	60.134s

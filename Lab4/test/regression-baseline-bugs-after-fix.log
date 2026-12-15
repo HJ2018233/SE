@@ -1,0 +1,20 @@
+=== RUN   TestLab4SafeNoteRedactsGroupedPhone
+=== RUN   TestLab4SafeNoteRedactsGroupedPhone/space_grouped_mobile
+=== RUN   TestLab4SafeNoteRedactsGroupedPhone/hyphen_and_country_code
+=== RUN   TestLab4SafeNoteRedactsGroupedPhone/preserve_iso_date
+--- PASS: TestLab4SafeNoteRedactsGroupedPhone (0.00s)
+    --- PASS: TestLab4SafeNoteRedactsGroupedPhone/space_grouped_mobile (0.00s)
+    --- PASS: TestLab4SafeNoteRedactsGroupedPhone/hyphen_and_country_code (0.00s)
+    --- PASS: TestLab4SafeNoteRedactsGroupedPhone/preserve_iso_date (0.00s)
+=== RUN   TestLab4BaselineRealFixesWithDB
+=== RUN   TestLab4BaselineRealFixesWithDB/issue6_unverified_booking_audit_object
+=== RUN   TestLab4BaselineRealFixesWithDB/issue8_truncated_png_rejected
+=== RUN   TestLab4BaselineRealFixesWithDB/issue7_preview_incident_post_lock_clock
+=== RUN   TestLab4BaselineRealFixesWithDB/issue5_grouped_phone_not_retained_in_history
+--- PASS: TestLab4BaselineRealFixesWithDB (3.79s)
+    --- PASS: TestLab4BaselineRealFixesWithDB/issue6_unverified_booking_audit_object (0.02s)
+    --- PASS: TestLab4BaselineRealFixesWithDB/issue8_truncated_png_rejected (0.00s)
+    --- PASS: TestLab4BaselineRealFixesWithDB/issue7_preview_incident_post_lock_clock (0.17s)
+    --- PASS: TestLab4BaselineRealFixesWithDB/issue5_grouped_phone_not_retained_in_history (0.60s)
+PASS
+ok  	hotel-booking	4.794s

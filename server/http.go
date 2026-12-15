@@ -133,7 +133,12 @@ func (s *service) routes(static string, corsOrigins []string) http.Handler {
 			return
 		}
 		if r.MultipartForm != nil {
-			defer r.MultipartForm.RemoveAll()
+			form := r.MultipartForm
+			defer func() {
+				if err := form.RemoveAll(); err != nil {
+					slog.Warn("cleanup multipart temp files failed", "error_type", fmt.Sprintf("%T", err))
+				}
+			}()
 		}
 		file, _, err := r.FormFile("file")
 		if err != nil {

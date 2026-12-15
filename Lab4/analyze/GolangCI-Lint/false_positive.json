@@ -1,0 +1,42 @@
+{
+  "1": {
+    "CWE": "CWE-252",
+    "name": "errcheck (unchecked error on read-only file.Close)",
+    "File": "server/http.go",
+    "Line": "143",
+    "At": "defer file.Close()",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Note": "误报/低价值噪声：file 为只读上传分片（multipart.File），此前已通过 io.ReadAll(io.LimitReader(...)) 完整读取字节流，且后面还有 r.MultipartForm.RemoveAll() 清理；只读句柄在 defer 中关闭的返回值对请求结果无影响。"
+  },
+  "2": {
+    "CWE": "N/A",
+    "name": "govet/shadow (idiomatic inner err shadowing)",
+    "File": "server/commands.go",
+    "Line": "76",
+    "At": "a, err := actor(ctx, tx, token, s.clock())",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Note": "误报：外层 execute 的命名返回值 err 仅用于接收 pgx.BeginFunc 返回结果，回调闭包内使用短变量声明 a, err := ... 并紧接 if err != nil { return err } 是 Go 常见惯用法，不存在误用外层变量的逻辑错误。"
+  },
+  "3": {
+    "CWE": "N/A",
+    "name": "govet/shadow (local variable shadows type name account)",
+    "File": "server/commands.go",
+    "Line": "233",
+    "At": "account, err := insertAccount(ctx, tx, c.User, staff)",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Note": "误报（按缺陷判定）：局部变量名 account 遮蔽了包级类型名 account，属于命名可读性提示而非功能缺陷；该分支随后只读取 account.ID 且未再使用类型 account，运行时行为完全正确（修复阶段顺手重命名为 created 以消除遮蔽警告）。"
+  },
+  "4": {
+    "CWE": "N/A",
+    "name": "govet/fieldalignment (struct memory layout hint)",
+    "File": "server/model.go",
+    "Line": "160",
+    "At": "type order struct {",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Note": "误报（非缺陷）：提示调整字段顺序可减少 GC 指针扫描前缀（296 -> 240 字节），属于内存微优化建议而非程序错误；当前字段分组按语义（embed stay、标识、状态、时间戳、投影切片）组织更利于维护。"
+  }
+}

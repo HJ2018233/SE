@@ -1,0 +1,32 @@
+{
+  "1": {
+    "CWE": "CWE-476",
+    "name": "govet/nilness (nil dereference in field selection)",
+    "File": "server/http.go",
+    "Line": "38",
+    "At": "w.WriteHeader(p.Status)",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Note": "真实缺陷（植入 P1）：位于 if p == nil 分支内部，记录日志后未构造兜底 *problem 即直接解引用 p.Status，导致处理非 *problem 错误时触发空指针 panic。工具未能检出同样植入的 P3（切片越界）和 P4（信号量重复释放）。"
+  },
+  "2": {
+    "CWE": "CWE-400",
+    "name": "govet/lostcancel (context cancel function discarded)",
+    "File": "server/main.go",
+    "Line": "138",
+    "At": "work, _ := context.WithTimeout(ctx, 25*time.Second)",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Note": "真实缺陷（植入 P2）：丢弃 context.WithTimeout 返回的 cancel 函数，后台每 30 秒定时维护一次就会残留一个未主动释放的定时器上下文直至 25 秒超时到期，属于 Go 中典型的资源/上下文泄漏。"
+  },
+  "3": {
+    "CWE": "CWE-252",
+    "name": "errcheck (unchecked error on MultipartForm.RemoveAll)",
+    "File": "server/http.go",
+    "Line": "136",
+    "At": "defer r.MultipartForm.RemoveAll()",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Note": "真实问题（基线既有代码）：ParseMultipartForm 在图片接近上限时可能生成临时磁盘文件，defer 中直接忽略 RemoveAll() 返回值会导致临时目录清理失败时静默无日志；已在修复阶段改为闭包检查并记录错误类型。"
+  }
+}

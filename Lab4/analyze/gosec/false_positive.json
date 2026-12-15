@@ -1,0 +1,12 @@
+{
+  "1": {
+    "CWE": "CWE-400",
+    "name": "G120 (Unbounded form parsing via ParseMultipartForm)",
+    "File": "server/http.go",
+    "Line": "131",
+    "At": "if err := r.ParseMultipartForm(maxPhotoBytes); err != nil {",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Note": "误报：紧邻的上一行（基线第 130 行）已经显式使用 r.Body = http.MaxBytesReader(w, r.Body, maxPhotoBytes+64*1024) 对请求体字节上限做了硬性截断，同时第 144 行又用 io.LimitReader(file, maxPhotoBytes+1) 二次限制。gosec 的 G120 规则仅匹配 ParseMultipartForm 调用而未追踪前一行对 r.Body 的 MaxBytesReader 包装，导致产生误报（植入版本中该误报出现在第 140 行）。"
+  }
+}

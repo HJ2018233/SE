@@ -1,0 +1,73 @@
+=== RUN   TestLab4UnitParseDate
+=== RUN   TestLab4UnitParseDate/valid_standard
+=== RUN   TestLab4UnitParseDate/valid_leap_day
+=== RUN   TestLab4UnitParseDate/valid_min_year_boundary
+=== RUN   TestLab4UnitParseDate/valid_max_year_boundary
+=== RUN   TestLab4UnitParseDate/invalid_non_leap_feb29
+=== RUN   TestLab4UnitParseDate/invalid_feb30
+=== RUN   TestLab4UnitParseDate/invalid_year_1999
+=== RUN   TestLab4UnitParseDate/invalid_year_2201
+=== RUN   TestLab4UnitParseDate/invalid_slash_format
+=== RUN   TestLab4UnitParseDate/invalid_empty
+=== RUN   TestLab4UnitParseDate/invalid_trailing_space
+--- PASS: TestLab4UnitParseDate (0.00s)
+    --- PASS: TestLab4UnitParseDate/valid_standard (0.00s)
+    --- PASS: TestLab4UnitParseDate/valid_leap_day (0.00s)
+    --- PASS: TestLab4UnitParseDate/valid_min_year_boundary (0.00s)
+    --- PASS: TestLab4UnitParseDate/valid_max_year_boundary (0.00s)
+    --- PASS: TestLab4UnitParseDate/invalid_non_leap_feb29 (0.00s)
+    --- PASS: TestLab4UnitParseDate/invalid_feb30 (0.00s)
+    --- PASS: TestLab4UnitParseDate/invalid_year_1999 (0.00s)
+    --- PASS: TestLab4UnitParseDate/invalid_year_2201 (0.00s)
+    --- PASS: TestLab4UnitParseDate/invalid_slash_format (0.00s)
+    --- PASS: TestLab4UnitParseDate/invalid_empty (0.00s)
+    --- PASS: TestLab4UnitParseDate/invalid_trailing_space (0.00s)
+=== RUN   TestLab4UnitStayDates
+=== RUN   TestLab4UnitStayDates/single_night
+=== RUN   TestLab4UnitStayDates/cross_month_feb_to_mar
+=== RUN   TestLab4UnitStayDates/cross_year_dec_to_jan
+=== RUN   TestLab4UnitStayDates/max_14_nights_boundary
+=== RUN   TestLab4UnitStayDates/over_14_nights_rejected
+=== RUN   TestLab4UnitStayDates/zero_nights_same_day
+=== RUN   TestLab4UnitStayDates/reversed_dates
+=== RUN   TestLab4UnitStayDates/bad_start_date
+=== RUN   TestLab4UnitStayDates/bad_end_date
+--- PASS: TestLab4UnitStayDates (0.00s)
+    --- PASS: TestLab4UnitStayDates/single_night (0.00s)
+    --- PASS: TestLab4UnitStayDates/cross_month_feb_to_mar (0.00s)
+    --- PASS: TestLab4UnitStayDates/cross_year_dec_to_jan (0.00s)
+    --- PASS: TestLab4UnitStayDates/max_14_nights_boundary (0.00s)
+    --- PASS: TestLab4UnitStayDates/over_14_nights_rejected (0.00s)
+    --- PASS: TestLab4UnitStayDates/zero_nights_same_day (0.00s)
+    --- PASS: TestLab4UnitStayDates/reversed_dates (0.00s)
+    --- PASS: TestLab4UnitStayDates/bad_start_date (0.00s)
+    --- PASS: TestLab4UnitStayDates/bad_end_date (0.00s)
+=== RUN   TestLab4UnitValidateStayAndSale
+=== RUN   TestLab4UnitValidateStayAndSale/stay/valid_1_room_2_people
+=== RUN   TestLab4UnitValidateStayAndSale/stay/valid_3_rooms_300_people
+=== RUN   TestLab4UnitValidateStayAndSale/stay/empty_room
+=== RUN   TestLab4UnitValidateStayAndSale/stay/zero_rooms
+=== RUN   TestLab4UnitValidateStayAndSale/stay/four_rooms_exceeds_max
+=== RUN   TestLab4UnitValidateStayAndSale/stay/people_less_than_rooms
+=== RUN   TestLab4UnitValidateStayAndSale/stay/people_exceeds_300
+=== RUN   TestLab4UnitValidateStayAndSale/sale/past_date_rejected
+=== RUN   TestLab4UnitValidateStayAndSale/sale/today_before_18_allowed
+=== RUN   TestLab4UnitValidateStayAndSale/sale/today_at_18_cutoff_rejected
+=== RUN   TestLab4UnitValidateStayAndSale/sale/today_after_18_rejected
+=== RUN   TestLab4UnitValidateStayAndSale/sale/future_date_even_late_night_allowed
+--- PASS: TestLab4UnitValidateStayAndSale (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/stay/valid_1_room_2_people (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/stay/valid_3_rooms_300_people (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/stay/empty_room (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/stay/zero_rooms (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/stay/four_rooms_exceeds_max (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/stay/people_less_than_rooms (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/stay/people_exceeds_300 (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/sale/past_date_rejected (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/sale/today_before_18_allowed (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/sale/today_at_18_cutoff_rejected (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/sale/today_after_18_rejected (0.00s)
+    --- PASS: TestLab4UnitValidateStayAndSale/sale/future_date_even_late_night_allowed (0.00s)
+PASS
+coverage: 1.7% of statements
+ok  	hotel-booking	0.003s	coverage: 1.7% of statements
