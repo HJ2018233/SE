@@ -1,0 +1,90 @@
+{
+  "1": {
+    "CWE": "CWE-476",
+    "name": "NilPointerDereference",
+    "File": "server/http.go",
+    "Line": "38",
+    "At": "w.WriteHeader(p.Status)",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（植入 P1）：send() 在 if p == nil 分支内记录日志后未先构造默认 500 *problem 即解引用 p.Status，传入非 *problem 错误时触发空指针 panic；模型通过临时复现测试实测触发 SIGSEGV/panic。"
+  },
+  "2": {
+    "CWE": "CWE-125",
+    "name": "AuthorizationSliceOutOfBounds",
+    "File": "server/http.go",
+    "Line": "54",
+    "At": "if strings.EqualFold(raw[:7], \"Bearer \") {",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（植入 P3）：authToken() 仅判断 raw == \"\" 后即切片 raw[:7]，长度为 1–6 字节的 Authorization 请求头会触发切片越界 panic；模型通过 6 字节头值复现验证。"
+  },
+  "3": {
+    "CWE": "CWE-833",
+    "name": "AuthSlotDoubleReceive",
+    "File": "server/http.go",
+    "Line": "81",
+    "At": "<-authSlots",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（植入 P4）：登录/注册接口在 decode 失败分支显式执行 <-authSlots，返回时第 73 行 defer 又再次接收同一通道，导致无并发时请求永久阻塞、并发时误吞他人槽位；golangci-lint 与 gosec 均未能检出。"
+  },
+  "4": {
+    "CWE": "CWE-772",
+    "name": "DiscardedContextCancel",
+    "File": "server/main.go",
+    "Line": "138",
+    "At": "work, _ := context.WithTimeout(ctx, 25*time.Second)",
+    "Planted": true,
+    "Version": "planted(4044879)",
+    "Evidence": "go-vet",
+    "Note": "真实缺陷（植入 P2）：后台维护循环丢弃 context.WithTimeout 返回的 cancel 函数；模型准确指出维护周期 30s、单次超时 25s，表现为资源延迟释放而非无限累积。"
+  },
+  "5": {
+    "CWE": "CWE-212",
+    "name": "IncompletePhoneRedaction",
+    "File": "server/model.go",
+    "Line": "43",
+    "At": "numberPattern = regexp.MustCompile(`[0-9]{7,}`)",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（基线既有代码）：safeNote 仅匹配连续 7 位以上数字，按 3-4-4 空格或连字符分组的手机号可绕过脱敏并随取消备注写入 order_history，工作人员无需登记用途即可在列表看到，且终态满 7 天清理 contacts 后仍永久留存，违背 REQ-016。"
+  },
+  "6": {
+    "CWE": "CWE-20",
+    "name": "UnverifiedBookingAuditObject",
+    "File": "server/commands.go",
+    "Line": "147",
+    "At": "if err := audit(ctx, tx, now, a, c.Hotel, \"订单操作未执行\", c.ID, c.Action+\" / \"+p.Code, \"拒绝\"); err != nil {",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（基线既有代码）：book 命令未校验顶层 c.ID 为空，预订被业务校验拒绝时直接将客户端任意传入的 c.ID 作为 audit.object 落库，导致审计日志出现未核实甚至伪造的对象标识，违背 REQ-015。"
+  },
+  "7": {
+    "CWE": "CWE-367",
+    "name": "StaleIncidentPreviewTime",
+    "File": "server/incidents.go",
+    "Line": "233",
+    "At": "if err := expirePending(ctx, tx, hotelID, now); err != nil {",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（基线既有代码，TOCTOU）：previewIncident 在第 204 行获取酒店锁前读取 s.clock()，第 230 行拿锁后仍用旧时间调用 expirePending（与其余 6 处事务入口均在加锁后取时不一致）；若等锁期间跨过 15 分钟截止时刻，会把已超时订单误计入受影响订单数，违背 REQ-008。"
+  },
+  "8": {
+    "CWE": "CWE-20",
+    "name": "TruncatedImageAccepted",
+    "File": "server/photos.go",
+    "Line": "91",
+    "At": "ct := http.DetectContentType(data)",
+    "Planted": false,
+    "Version": "baseline(97da3a2)",
+    "Evidence": "repro-test",
+    "Note": "真实缺陷（基线既有代码）：uploadPhoto 仅凭魔数嗅探 MIME 类型而未校验图像完整性，仅含 8 字节 PNG 签名的截断文件即可通过上传校验、占用相册配额并同步为酒店封面，读取时返回 HTTP 200 及无法解码的坏图。"
+  }
+}

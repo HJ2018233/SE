@@ -10,7 +10,7 @@ on:
 
 jobs:
   test:
-    # 使用 GitHub 托管的 Ubuntu 运行环境（公开仓库免费，无需占用本地自定义 runner）
+    # 使用 GitHub Actions 托管的 Ubuntu 运行环境执行持续集成任务
     runs-on: ubuntu-latest
 
     # 启动与生产环境一致的 PostgreSQL 17 容器供服务端集成测试使用
