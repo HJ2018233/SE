@@ -87,6 +87,9 @@ func (s *service) execute(ctx context.Context, token string, c command) (res res
 		if !keyPattern.MatchString(c.Key) {
 			return bad("操作标识格式不正确")
 		}
+		if c.Action == "book" && c.ID != "" {
+			return bad("新建预订不应指定订单编号")
+		}
 		key := c.Key
 		c.Key = ""
 		c.Booking.Name = cleanText(c.Booking.Name, 40)
@@ -144,7 +147,11 @@ func (s *service) execute(ctx context.Context, token string, c command) (res res
 					return err
 				}
 				res = result{Problem: p}
-				if err := audit(ctx, tx, now, a, c.Hotel, "订单操作未执行", c.ID, c.Action+" / "+p.Code, "拒绝"); err != nil {
+				auditObject := c.ID
+				if c.Action == "book" {
+					auditObject = c.Hotel
+				}
+				if err := audit(ctx, tx, now, a, c.Hotel, "订单操作未执行", auditObject, c.Action+" / "+p.Code, "拒绝"); err != nil {
 					return err
 				}
 			}

@@ -1,8 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"net/http"
 	"time"
 
@@ -12,6 +17,8 @@ import (
 const (
 	maxHotelPhotos = 12
 	maxPhotoBytes  = 2 * 1024 * 1024
+	maxPhotoDim    = 8192
+	maxPhotoPixels = 25_000_000
 )
 
 var presetPhotoURLs = map[string]bool{
@@ -78,6 +85,45 @@ func repackPhotoOrder(ctx context.Context, tx pgx.Tx, hotelID string) error {
 	return syncHotelCover(ctx, tx, hotelID)
 }
 
+func validatePhotoImage(ct string, data []byte) error {
+	switch ct {
+	case "image/png", "image/jpeg":
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > maxPhotoDim || cfg.Height > maxPhotoDim ||
+			int64(cfg.Width)*int64(cfg.Height) > maxPhotoPixels {
+			return bad("图片内容损坏或尺寸超出限制")
+		}
+		if ct == "image/png" {
+			_, err = png.Decode(bytes.NewReader(data))
+		} else {
+			_, err = jpeg.Decode(bytes.NewReader(data))
+		}
+		if err != nil {
+			return bad("图片文件不完整或无法解码")
+		}
+		return nil
+	case "image/webp":
+		if len(data) < 20 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+			return bad("WebP 图片格式不完整")
+		}
+		riffSize := uint64(binary.LittleEndian.Uint32(data[4:8]))
+		if riffSize < 12 || 8+riffSize > uint64(len(data)) {
+			return bad("WebP 图片文件不完整")
+		}
+		chunkType := string(data[12:16])
+		if chunkType != "VP8 " && chunkType != "VP8L" && chunkType != "VP8X" {
+			return bad("WebP 图片格式不受支持")
+		}
+		chunkSize := uint64(binary.LittleEndian.Uint32(data[16:20]))
+		if chunkSize == 0 || 20+chunkSize > uint64(len(data)) {
+			return bad("WebP 图片数据已截断")
+		}
+		return nil
+	default:
+		return bad("仅支持 JPG、PNG 或 WebP 格式的图片")
+	}
+}
+
 func (s *service) uploadPhoto(ctx context.Context, token, hotelID, caption string, data []byte) (hotelPhoto, error) {
 	if hotelID == "" {
 		return hotelPhoto{}, bad("请选择酒店")
@@ -91,6 +137,9 @@ func (s *service) uploadPhoto(ctx context.Context, token, hotelID, caption strin
 	ct := http.DetectContentType(data)
 	if !allowedPhotoTypes[ct] {
 		return hotelPhoto{}, bad("仅支持 JPG、PNG 或 WebP 格式的图片")
+	}
+	if err := validatePhotoImage(ct, data); err != nil {
+		return hotelPhoto{}, err
 	}
 	cleanCaption := cleanText(caption, 80)
 

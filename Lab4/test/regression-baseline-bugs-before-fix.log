@@ -1,0 +1,28 @@
+=== RUN   TestLab4SafeNoteRedactsGroupedPhone
+=== RUN   TestLab4SafeNoteRedactsGroupedPhone/space_grouped_mobile
+    lab4_regression_test.go:85: safeNote("请拨打 138 1234 5678 联系") = "请拨打 138 1234 5678 联系", must not contain "138 1234 5678"
+=== RUN   TestLab4SafeNoteRedactsGroupedPhone/hyphen_and_country_code
+    lab4_regression_test.go:85: safeNote("电话 +86-139-8765-4321 或 025-8888-9999") = "电话 +86-139-8765-4321 或 025-8888-9999", must not contain "139"
+=== RUN   TestLab4SafeNoteRedactsGroupedPhone/preserve_iso_date
+--- FAIL: TestLab4SafeNoteRedactsGroupedPhone (0.00s)
+    --- FAIL: TestLab4SafeNoteRedactsGroupedPhone/space_grouped_mobile (0.00s)
+    --- FAIL: TestLab4SafeNoteRedactsGroupedPhone/hyphen_and_country_code (0.00s)
+    --- PASS: TestLab4SafeNoteRedactsGroupedPhone/preserve_iso_date (0.00s)
+=== RUN   TestLab4BaselineRealFixesWithDB
+=== RUN   TestLab4BaselineRealFixesWithDB/issue6_unverified_booking_audit_object
+    lab4_regression_test.go:138: expected 400 when book supplies top-level id, got 409 ({"status":409,"code":"price_changed","message":"房价已变化，请核对并同意新报价","nights":[{"date":"2027-03-02","price":46800},{"date":"2027-03-03","price":46800}]}
+        )
+=== RUN   TestLab4BaselineRealFixesWithDB/issue8_truncated_png_rejected
+    lab4_regression_test.go:151: status = 200, want 400. body = {"id":"P5ce2b042140613241b2c976970fe602e","url":"/api/photos/P5ce2b042140613241b2c976970fe602e","caption":"截断图"}
+=== RUN   TestLab4BaselineRealFixesWithDB/issue7_preview_incident_post_lock_clock
+    lab4_regression_test.go:211: preview at deadline mismatch: waited=1 immediate=0, want 0 and 0
+=== RUN   TestLab4BaselineRealFixesWithDB/issue5_grouped_phone_not_retained_in_history
+    lab4_regression_test.go:249: grouped phone number leaked in staff history after day 8 purge
+--- FAIL: TestLab4BaselineRealFixesWithDB (0.64s)
+    --- FAIL: TestLab4BaselineRealFixesWithDB/issue6_unverified_booking_audit_object (0.00s)
+    --- FAIL: TestLab4BaselineRealFixesWithDB/issue8_truncated_png_rejected (0.00s)
+    --- FAIL: TestLab4BaselineRealFixesWithDB/issue7_preview_incident_post_lock_clock (0.17s)
+    --- FAIL: TestLab4BaselineRealFixesWithDB/issue5_grouped_phone_not_retained_in_history (0.08s)
+FAIL
+FAIL	hotel-booking	0.644s
+FAIL
