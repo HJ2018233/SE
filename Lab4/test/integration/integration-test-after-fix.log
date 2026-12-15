@@ -1,5 +1,5 @@
 === RUN   TestPostgresBookingLifecycle
---- PASS: TestPostgresBookingLifecycle (10.26s)
+--- PASS: TestPostgresBookingLifecycle (10.11s)
 === RUN   TestHotelPhotosAndProfileLifecycle
 --- PASS: TestHotelPhotosAndProfileLifecycle (4.29s)
 === RUN   TestLab4IntegrationBottomUpNineModules
@@ -9,15 +9,15 @@
 === RUN   TestLab4IntegrationBottomUpNineModules/stage4_orders
 === RUN   TestLab4IntegrationBottomUpNineModules/stage5_stats_incidents
 === RUN   TestLab4IntegrationBottomUpNineModules/stage6_http_routes
---- PASS: TestLab4IntegrationBottomUpNineModules (7.16s)
-    --- PASS: TestLab4IntegrationBottomUpNineModules/stage1_store_auth (1.74s)
-    --- PASS: TestLab4IntegrationBottomUpNineModules/stage2_commands_catalog (2.40s)
+--- PASS: TestLab4IntegrationBottomUpNineModules (7.29s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage1_store_auth (1.77s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage2_commands_catalog (2.45s)
     --- PASS: TestLab4IntegrationBottomUpNineModules/stage3_queries (0.01s)
-    --- PASS: TestLab4IntegrationBottomUpNineModules/stage4_orders (1.74s)
-    --- PASS: TestLab4IntegrationBottomUpNineModules/stage5_stats_incidents (0.60s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage4_orders (1.82s)
+    --- PASS: TestLab4IntegrationBottomUpNineModules/stage5_stats_incidents (0.59s)
     --- PASS: TestLab4IntegrationBottomUpNineModules/stage6_http_routes (0.02s)
 === RUN   TestLab4SendNonProblemError
-2026/12/16 03:10:09 ERROR request failed error_type=*errors.errorString
+2026/12/16 03:40:41 ERROR request failed error_type=*errors.errorString
 --- PASS: TestLab4SendNonProblemError (0.00s)
 === RUN   TestLab4AuthSlotReleasedOnBadJSON
 --- PASS: TestLab4AuthSlotReleasedOnBadJSON (0.00s)
@@ -34,11 +34,19 @@
 === RUN   TestLab4BaselineRealFixesWithDB/issue8_truncated_png_rejected
 === RUN   TestLab4BaselineRealFixesWithDB/issue7_preview_incident_post_lock_clock
 === RUN   TestLab4BaselineRealFixesWithDB/issue5_grouped_phone_not_retained_in_history
---- PASS: TestLab4BaselineRealFixesWithDB (3.92s)
+--- PASS: TestLab4BaselineRealFixesWithDB (3.80s)
     --- PASS: TestLab4BaselineRealFixesWithDB/issue6_unverified_booking_audit_object (0.02s)
     --- PASS: TestLab4BaselineRealFixesWithDB/issue8_truncated_png_rejected (0.00s)
     --- PASS: TestLab4BaselineRealFixesWithDB/issue7_preview_incident_post_lock_clock (0.17s)
-    --- PASS: TestLab4BaselineRealFixesWithDB/issue5_grouped_phone_not_retained_in_history (0.63s)
+    --- PASS: TestLab4BaselineRealFixesWithDB/issue5_grouped_phone_not_retained_in_history (0.60s)
+=== RUN   TestLab4DeepSeekRealFixesWithDB
+=== RUN   TestLab4DeepSeekRealFixesWithDB/ds5_seed_weekend_surcharge_on_non_monday
+=== RUN   TestLab4DeepSeekRealFixesWithDB/ds6_incident_resume_preserves_manual_stop
+=== RUN   TestLab4DeepSeekRealFixesWithDB/ds7_staff_cannot_bypass_incident_via_reject_or_cancel
+--- PASS: TestLab4DeepSeekRealFixesWithDB (4.37s)
+    --- PASS: TestLab4DeepSeekRealFixesWithDB/ds5_seed_weekend_surcharge_on_non_monday (0.70s)
+    --- PASS: TestLab4DeepSeekRealFixesWithDB/ds6_incident_resume_preserves_manual_stop (0.04s)
+    --- PASS: TestLab4DeepSeekRealFixesWithDB/ds7_staff_cannot_bypass_incident_via_reject_or_cancel (0.59s)
 === RUN   TestLab4UnitParseDate
 === RUN   TestLab4UnitParseDate/valid_standard
 === RUN   TestLab4UnitParseDate/valid_leap_day
@@ -202,4 +210,4 @@
     --- PASS: FuzzAuthToken/seed#3 (0.00s)
     --- PASS: FuzzAuthToken/771e938e4458e983 (0.00s)
 PASS
-ok  	hotel-booking	26.644s
+ok  	hotel-booking	30.876s

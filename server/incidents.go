@@ -35,10 +35,30 @@ func openIncident(ctx context.Context, tx pgx.Tx, a account, now time.Time, c co
 		return result{}, err
 	}
 	if err := sqlExec(ctx, tx, `
-		UPDATE calendar c SET stopped=true,version=version+1 FROM rooms r
-		WHERE c.room_id=r.id AND r.hotel_id=$1 AND ($2='' OR r.id=$2)
-		  AND c.date >= $3::text::date AND c.date < $4::text::date AND NOT c.stopped`,
-		c.Hotel, i.Room, i.Start, i.End); err != nil {
+		WITH target_days AS (
+			SELECT c.room_id, c.date, c.stopped
+			FROM calendar c JOIN rooms r ON c.room_id=r.id
+			WHERE r.hotel_id=$1 AND ($2='' OR r.id=$2)
+			  AND c.date >= $3::text::date AND c.date < $4::text::date
+		), newly_stopped AS (
+			UPDATE calendar c SET stopped=true, version=version+1
+			FROM target_days t
+			WHERE c.room_id=t.room_id AND c.date=t.date AND NOT t.stopped
+			RETURNING c.room_id, c.date
+		), inherited_stops AS (
+			SELECT t.room_id, t.date
+			FROM target_days t
+			WHERE t.stopped AND EXISTS (
+				SELECT 1 FROM incident_stops prev
+				JOIN incidents pi ON pi.id=prev.incident_id
+				WHERE prev.room_id=t.room_id AND prev.date=t.date AND NOT pi.closed
+			)
+		)
+		INSERT INTO incident_stops(incident_id,room_id,date)
+		SELECT $5, room_id, date FROM newly_stopped
+		UNION
+		SELECT $5, room_id, date FROM inherited_stops`,
+		c.Hotel, i.Room, i.Start, i.End, i.ID); err != nil {
 		return result{}, err
 	}
 	if err := sqlExec(ctx, tx, `
@@ -93,6 +113,10 @@ func closeIncident(ctx context.Context, tx pgx.Tx, a account, now time.Time, c c
 			WHERE c.room_id=r.id AND r.hotel_id=$1 AND ($2='' OR r.id=$2)
 			  AND c.date >= GREATEST($3::text::date, $5::text::date) AND c.date < $4::text::date
 			  AND c.stopped
+			  AND EXISTS (
+				SELECT 1 FROM incident_stops s
+				WHERE s.incident_id=$6 AND s.room_id=c.room_id AND s.date=c.date
+			  )
 			  AND NOT EXISTS (
 				SELECT 1 FROM incidents other
 				WHERE other.hotel_id=$1 AND other.id<>$6 AND NOT other.closed
@@ -101,7 +125,7 @@ func closeIncident(ctx context.Context, tx pgx.Tx, a account, now time.Time, c c
 			  )`, c.Hotel, roomID, start, end, dateAt(now), c.ID); err != nil {
 			return result{}, err
 		}
-		detail = "全部关联订单已处理；已解除影响范围停售标记"
+		detail = "全部关联订单已处理；已解除本异常设置的停售标记"
 	}
 	return result{ID: c.ID}, audit(ctx, tx, now, a, c.Hotel, "完成异常处置", c.ID, detail, "成功")
 }
